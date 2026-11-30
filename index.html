@@ -1129,15 +1129,23 @@ label.vx-it{flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap;cursor:
 .health-v2 .bad{color:#d64545}.health-v2 .good{color:var(--v2-green,#2e9d5b)}
 @media (max-width:700px){ .vx-ed{grid-template-columns:1fr 1fr} .vx-ed [data-f=n]{grid-column:1/-1} }
 /* جلسة الوزن: اللي اتوزن يبهت ويتعلّم */
-.ses-table tr.ses-done td{opacity:.45}
-.ses-table tr.ses-done td:first-child{opacity:1}
+.ses-table tr.ses-done td{background:color-mix(in srgb, #2e9d5b 22%, transparent) !important}
+.ses-table tr.ses-done .ses-in{color:#2e9d5b}
 .ses-ok{display:none;color:var(--v2-green,#2e9d5b);font-weight:900}
 .ses-done .ses-ok{display:inline}
 .ses-done .ses-i{display:none}
 .ses-table.hide-done tr.ses-done{display:none}
 .ses-table tr:focus-within td{background:color-mix(in srgb, var(--v2-green-bg,#e6f4ec) 80%, transparent)}
 .ses-hide{font-weight:600 !important;font-size:13px}
-option.w-done{color:#888}
+option.w-done{color:#2e9d5b;font-weight:700}
+.ses-del{visibility:hidden}.ses-done .ses-del{visibility:visible}
+.w-chips{display:flex;flex-wrap:wrap;gap:8px}
+.w-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;background:color-mix(in srgb, #2e9d5b 20%, transparent);color:inherit}
+.w-chip .btn{padding:3px 10px}
+.w-ok{background:color-mix(in srgb, #2e9d5b 18%, transparent) !important;outline:1px solid color-mix(in srgb, #2e9d5b 55%, transparent)}
+.animal-card.w-ok::after{content:'✓ اتوزن';color:#2e9d5b;font-weight:800;font-size:12px}
+
+.ses1-list .chip.done{background:color-mix(in srgb, #2e9d5b 25%, transparent);color:#2e9d5b;border-color:#2e9d5b;font-weight:800}
 
 </style>
 </head>
@@ -2981,6 +2989,7 @@ function render(){
   attachV2cHandlers();
   attachV2dHandlers();
   enhanceWeightForm();
+  markWeighedAnimals();
   if(!window._firstEnter){ window._firstEnter = true; flashEnter(); }
 }
 
@@ -4797,6 +4806,7 @@ function renderSession(){
       <td>${base ? `${fmt(base.weight,0)} كجم<div class="ses-sub">${base.date||''}</div>` : '-'}</td>
       <td><input class="ses-in" type="number" inputmode="decimal" step="0.5" min="0" data-ses="${a.id}" data-base-w="${base?base.weight:''}" data-base-d="${base?base.date:''}" value="${edAttr(val)}" placeholder="الوزن"></td>
       <td class="ses-gain" data-ses-gain="${a.id}">-</td>
+      <td><button class="btn danger small ses-del" type="button" data-ses-del="${a.id}" title="حذف الوزنة">حذف</button></td>
     </tr>`;
   }).join('');
   return `<div class="card">
@@ -4810,7 +4820,7 @@ function renderSession(){
       <button class="btn secondary small" type="button" data-ses-mode="one">حيوان واحد في المرة</button>
     </div>
     <div class="table-scroll"><table class="ses-table ${uiPrefs.sesHideDone?'hide-done':''}" id="sesTable">
-      <thead><tr><th>#</th><th>الحيوان</th><th>آخر وزن</th><th>الوزن الجديد</th><th>زيادة/يوم</th></tr></thead>
+      <thead><tr><th>#</th><th>الحيوان</th><th>آخر وزن</th><th>الوزن الجديد</th><th>زيادة/يوم</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
   </div>`;
@@ -4944,6 +4954,14 @@ function attachV2Handlers(){
       const nx = ins.slice(i+1).concat(ins.slice(0,i)).find(x=> !x.closest('tr').classList.contains('ses-done'));
       if(nx){ nx.focus(); nx.select(); nx.closest('tr').scrollIntoView({block:'center', behavior:'smooth'}); } else { showToast('كل القطيع اتوزن ✓'); inp.blur(); } } });
   });
+  document.querySelectorAll('[data-ses-del]').forEach(b=> b.addEventListener('click', async ()=>{
+    const aid = b.dataset.sesDel, tr = b.closest('tr');
+    state.weights = state.weights.filter(w=> !(w.animalId===aid && w.date===sessionDate));
+    await persist('weights'); delete sessionDraft[aid];
+    tr.classList.remove('ses-done'); const inp = tr.querySelector('.ses-in'); inp.value = ''; upd(inp);
+    const c = document.getElementById('sesCount'); if(c) c.textContent = `اتوزن ${document.querySelectorAll('#sesTable tr.ses-done').length} من ${c.dataset.total}`;
+    showToast('اتحذفت الوزنة'); inp.focus();
+  }));
   const hd = document.getElementById('sesHideDone');
   if(hd) hd.addEventListener('change', ()=>{ uiPrefs.sesHideDone = hd.checked; saveUiPrefs(); document.getElementById('sesTable').classList.toggle('hide-done', hd.checked); });
   const firstOpen = ins.find(x=> !x.closest('tr').classList.contains('ses-done'));
@@ -5334,12 +5352,13 @@ function renderSessionOne(){
       <div class="muted">${edAttr(a.type||'')} · ${base ? `آخر وزن: ${fmt(base.weight,0)} كجم منذ ${daysBetween(base.date, sessionDate)} يوم` : 'مفيش وزن سابق'}</div>
       <div class="ses1-in"><input id="ses1W" type="number" inputmode="decimal" step="0.5" min="0" value="${ex?ex.weight:''}" placeholder="0" data-ses="${a.id}" data-base-w="${base?base.weight:''}" data-base-d="${base?base.date:''}"><span>كجم</span></div>
       <div class="ses1-gain" id="ses1G">${ex ? '✓ متسجل' : ''}</div>
+      ${ex ? `<button class="btn danger small" type="button" data-ses1-del="${ex.id}">حذف الوزنة دي</button>` : ''}
       <div class="ses1-nav">
         <button class="btn secondary" type="button" data-ses-go="-1" ${sesIdx===0?'disabled':''}>→ السابق</button>
         <button class="btn primary" type="button" id="ses1Save">حفظ والتالي (Enter)</button>
         <button class="btn secondary" type="button" data-ses-go="1" ${sesIdx>=animals.length-1?'disabled':''}>تخطي ←</button>
       </div>
-      <div class="ses1-list">${animals.map((x,i)=>`<button type="button" class="chip ${i===sesIdx?'on':''} ${state.weights.some(w=>w.animalId===x.id && w.date===sessionDate)?'done':''}" data-ses-jump="${i}">${edAttr(x.tagNumber)}</button>`).join('')}</div>
+      <div class="ses1-list">${animals.map((x,i)=>`<button type="button" class="chip ${i===sesIdx?'on':''} ${state.weights.some(w=>w.animalId===x.id && w.date===sessionDate)?'done':''}" data-ses-jump="${i}">${state.weights.some(w=>w.animalId===x.id && w.date===sessionDate)?'✓ ':''}${edAttr(x.tagNumber)}</button>`).join('')}</div>
     </div>
   </div>`;
 }
@@ -5771,6 +5790,8 @@ function enhanceWeightForm(){
   dt.value = uiPrefs.wDate || localToday();
   const bar = document.createElement('div'); bar.className = 'ses-bar w-bar';
   f.parentNode.insertBefore(bar, f);
+  const list = document.createElement('div'); list.className = 'w-today';
+  f.parentNode.insertBefore(list, f.nextSibling);
   const refresh = (keepSel)=>{
     const d = dt.value, opts = Array.from(sel.options);
     const done = id => state.weights.some(w=>w.animalId===id && w.date===d);
@@ -5778,6 +5799,10 @@ function enhanceWeightForm(){
     opts.filter(o=>o.classList.contains('w-done')).forEach(o=> sel.appendChild(o));
     const left = opts.filter(o=>!o.classList.contains('w-done'));
     if(!keepSel && left.length) sel.value = left[0].value;
+    const ws = state.weights.filter(w=>w.date===d).map(w=>({w, a: state.animals.find(x=>x.id===w.animalId)})).filter(x=>x.a);
+    list.innerHTML = ws.length ? `<div class="muted" style="margin:10px 0 6px">وزنات يوم ${d}:</div><div class="w-chips">${ws.map(x=>`<span class="w-chip">✓ <b>${edAttr(x.a.tagNumber)}</b> ${fmt(parseFloat(x.w.weight),0)} كجم <button type="button" class="btn danger small" data-wdel="${x.w.id}">حذف</button></span>`).join('')}</div>` : '';
+    list.querySelectorAll('[data-wdel]').forEach(b=> b.addEventListener('click', async ()=>{
+      state.weights = state.weights.filter(w=>w.id!==b.dataset.wdel); await persist('weights'); showToast('اتحذفت الوزنة'); render(); }));
     bar.innerHTML = `<span class="ses-count">اتوزن ${opts.length-left.length} من ${opts.length} يوم ${d}</span>
       <button class="btn secondary small" type="button" data-tab="session">ابدأ جلسة وزن للقطيع كله</button>`;
   };
@@ -5786,6 +5811,20 @@ function enhanceWeightForm(){
   f.addEventListener('submit', ()=>{ uiPrefs.wDate = dt.value; saveUiPrefs(); uiPrefs.wFocus = 1; }, true);
   if(uiPrefs.wFocus){ uiPrefs.wFocus = 0; wIn.focus(); }
 }
+
+// القائمة: اللي اتوزن النهاردة (أو في يوم الوزن المختار) يتلوّن أخضر
+function markWeighedAnimals(){
+  if(activeTab!=='animals') return;
+  const d = uiPrefs.wDate || localToday();
+  const done = new Set(state.weights.filter(w=>w.date===d).map(w=>w.animalId));
+  document.querySelectorAll('#content [data-view-animal]').forEach(el=>{
+    if(!done.has(el.dataset.viewAnimal)) return;
+    const box = el.closest('.animal-card') || el.closest('tr'); if(box && !box.classList.contains('w-ok')){ box.classList.add('w-ok'); box.title = 'اتوزن يوم ' + d; }
+  });
+}
+
+document.addEventListener('click', async e=>{ const b = e.target.closest('[data-ses1-del]'); if(!b) return;
+  state.weights = state.weights.filter(w=>w.id!==b.dataset.ses1Del); await persist('weights'); showToast('اتحذفت الوزنة'); render(); });
 
 loadAll();
 </script>
