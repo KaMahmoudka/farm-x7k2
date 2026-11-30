@@ -1161,6 +1161,19 @@ option.w-done{color:#2e9d5b;font-weight:700}
 .vx-b{padding:0 2px 12px 0;padding-inline-start:38px}
 .vx-lr{display:inline-flex;align-items:center;gap:8px}
 
+/* الصور */
+.ah-pcol{display:flex;flex-direction:column;align-items:center;gap:6px}
+button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
+.ah-chg{font-size:12px;font-weight:700;color:var(--v2-green,#2e9d5b);cursor:pointer;margin:0}
+.pv-back{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:1000}
+.pv{position:fixed;inset:0;z-index:1001;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:12px;pointer-events:none}
+.pv img{max-width:100%;max-height:calc(100vh - 110px);object-fit:contain;border-radius:12px;pointer-events:auto}
+.pv-bar{pointer-events:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;width:min(560px,100%);color:#fff}
+.pv-bar span{display:flex;gap:8px}.pv-bar label{margin:0}
+.animal-card.has-th{position:relative}
+.an-th{float:inline-start;width:52px;height:52px;border-radius:10px;overflow:hidden;padding:0;border:0;margin-inline-end:10px;cursor:zoom-in}
+.an-th img{width:100%;height:100%;object-fit:cover;display:block}
+
 </style>
 </head>
 <body>
@@ -3004,6 +3017,7 @@ function render(){
   attachV2dHandlers();
   enhanceWeightForm();
   markWeighedAnimals();
+  addAnimalThumbs();
   if(!window._firstEnter){ window._firstEnter = true; flashEnter(); }
 }
 
@@ -5032,6 +5046,11 @@ async function mergeImport(data){
     if(!Array.isArray(data[k])) continue;
     const have = new Set((state[k]||[]).map(x=>x.id));
     const fresh = data[k].filter(x=> x && x.id && !have.has(x.id));
+    let upd = 0;
+    data[k].forEach(x=>{ if(!x || !x.id || !have.has(x.id)) return; const mine = state[k].find(y=>y.id===x.id);
+      Object.keys(x).forEach(f=>{ const empty = mine[f]===undefined || mine[f]===null || mine[f]==='';
+        if((f==='photo' && x.photo && mine.photo!==x.photo) || (empty && x[f]!==undefined && x[f]!==null && x[f]!=='')){ mine[f] = x[f]; upd++; } }); });
+    if(upd){ added += upd; if(!fresh.length) await persist(k); }
     if(fresh.length){ state[k] = (state[k]||[]).concat(fresh); added += fresh.length; await persist(k); }
   }
   showToast(added ? `تم دمج ${added} سجل جديد` : 'كل اللي في الملف موجود عندك بالفعل');
@@ -5320,8 +5339,8 @@ function renderAnimalHero(id){
   const ago = d => { const n = daysBetween(d, todayISO()); return n<=0 ? 'النهاردة' : `منذ ${n} يوم`; };
   return `<div class="card hc ah">
     <div class="ah-top">
-      <label class="ah-photo" title="إضافة/تغيير صورة">${an.photo ? `<img src="${an.photo}" alt="">` : '<span>📷<small>صورة</small></span>'}
-        <input type="file" accept="image/*" capture="environment" data-photo="${id}" hidden></label>
+      <div class="ah-pcol"><button type="button" class="ah-photo" data-photo-view="${id}" title="${an.photo?'تكبير الصورة':'إضافة صورة'}">${an.photo ? `<img src="${an.photo}" alt="">` : '<span>📷<small>صورة</small></span>'}</button>
+        <label class="ah-chg">${an.photo ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" data-photo="${id}" hidden></label></div>
       <div class="ah-id"><h2>رقم الأذن ${edAttr(an.tagNumber)}</h2><div class="muted">${edAttr(an.type||'')}${an.pen?' · عنبر '+edAttr(an.pen):''} · ${an.status}</div>${classBadge(p.classification)}</div>
     </div>
     <div class="kpi-row k3">
@@ -5338,9 +5357,9 @@ function renderAnimalHero(id){
 function resizePhoto(file){
   return new Promise((res, rej)=>{
     const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = ()=>{ const s = Math.min(1, 360/Math.max(img.width, img.height)); const c = document.createElement('canvas');
+    img.onload = ()=>{ const s = Math.min(1, 480/Math.max(img.width, img.height)); const c = document.createElement('canvas');
       c.width = Math.round(img.width*s); c.height = Math.round(img.height*s); c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.8)); };
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72)); };
     img.onerror = rej; img.src = url;
   });
 }
@@ -5802,6 +5821,39 @@ function markWeighedAnimals(){
 
 document.addEventListener('click', async e=>{ const b = e.target.closest('[data-ses1-del]'); if(!b) return;
   state.weights = state.weights.filter(w=>w.id!==b.dataset.ses1Del); await persist('weights'); showToast('اتحذفت الوزنة'); render(); });
+
+// ---------- الصور: ضغطة = تكبير، ولو مفيش صورة = اختيار صورة ----------
+function openPhotoViewer(an){
+  const box = appModal(`<div class="pv-back" data-pv-x></div>
+    <div class="pv" role="dialog" aria-modal="true">
+      <img src="${an.photo}" alt="">
+      <div class="pv-bar"><b>رقم الأذن ${edAttr(an.tagNumber)}</b>
+        <span><label class="btn secondary small">تغيير الصورة<input type="file" accept="image/*" data-pv-file hidden></label>
+        <button class="btn primary small" type="button" data-pv-x>إغلاق</button></span></div>
+    </div>`);
+  box.querySelectorAll('[data-pv-x]').forEach(b=> b.addEventListener('click', closeAppModal));
+  box.querySelector('[data-pv-file]').addEventListener('change', async e=>{
+    const f = e.target.files && e.target.files[0]; if(!f) return;
+    try{ an.photo = await resizePhoto(f); await persist('animals'); closeAppModal(); showToast('تم حفظ الصورة'); render(); }
+    catch(err){ showToast('تعذر قراءة الصورة'); }
+  });
+}
+document.addEventListener('click', e=>{
+  const v = e.target.closest('[data-photo-view]'); if(!v) return;
+  e.preventDefault(); e.stopPropagation();
+  const an = state.animals.find(a=>a.id===v.dataset.photoView); if(!an) return;
+  if(an.photo) openPhotoViewer(an);
+  else { const inp = document.querySelector(`input[data-photo="${an.id}"]`); if(inp) inp.click(); else { selectedAnimalId = an.id; goTab('animals'); } }
+}, true);
+// صور صغيرة في قائمة الحيوانات عشان تعرف كل رأس بشكلها
+function addAnimalThumbs(){
+  if(activeTab!=='animals') return;
+  document.querySelectorAll('#content .animal-card[data-view-animal]').forEach(c=>{
+    const an = state.animals.find(a=>a.id===c.dataset.viewAnimal); if(!an || !an.photo || c.querySelector('.an-th')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'an-th'; b.dataset.photoView = an.id; b.title = 'تكبير الصورة';
+    b.innerHTML = `<img src="${an.photo}" alt="">`; c.prepend(b); c.classList.add('has-th');
+  });
+}
 
 loadAll();
 </script>
