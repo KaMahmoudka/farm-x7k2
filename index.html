@@ -1147,6 +1147,20 @@ option.w-done{color:#2e9d5b;font-weight:700}
 
 .ses1-list .chip.done{background:color-mix(in srgb, #2e9d5b 25%, transparent);color:#2e9d5b;border-color:#2e9d5b;font-weight:800}
 
+/* التحصين: قائمة زيارات مختصرة للقطيع */
+.vx-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 10px}
+.vx-top label{display:flex;align-items:center;gap:8px;font-weight:700;margin:0}.vx-top input{width:auto}
+.vx-row{border-bottom:1px solid var(--line)}
+.vx-row > summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 2px;cursor:pointer}
+.vx-row > summary::-webkit-details-marker{display:none}
+.vx-dot{width:28px;height:28px;flex:0 0 28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;border:1px solid var(--line)}
+.vx-row.ok .vx-dot{background:#2e9d5b;color:#fff;border-color:#2e9d5b}
+.vx-row.ok .vx-t b{opacity:.6}
+.vx-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.vx-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vx-t small{color:var(--ink-soft)}
+.vx-b{padding:0 2px 12px 0;padding-inline-start:38px}
+.vx-lr{display:inline-flex;align-items:center;gap:8px}
+
 </style>
 </head>
 <body>
@@ -5566,103 +5580,84 @@ function doseFor(it, w){
 }
 const doseRule = it => it.dose===null||it.dose===''||it.dose===undefined ? 'اسأل الدكتور' : (parseFloat(it.per)>0 ? `${it.dose} سم / ${it.per} كجم` : `${it.dose} سم للرأس`);
 function addDaysISO(d, n){ const x = new Date(d); x.setDate(x.getDate()+n); return x.toISOString().slice(0,10); }
-function vaxEnd(){ const p = vaxProtocol(); return p.length ? p[p.length-1].day : 0; }
-function vaxEnrolled(an){
-  if(!isActiveAnimal(an) || !an.purchaseDate) return false;
-  if(an.vaxEnrolled) return true;
-  if(state.healthRecords.some(h=>h.animalId===an.id && h.vaxStep)) return true;
-  return daysBetween(an.purchaseDate, localToday()) <= vaxEnd() + 21;
+// ---------- التحصين على مستوى القطيع: زيارة واحدة = سجل واحد للقطيع كله ----------
+function vaxStart(){
+  if(state.config.vaxStart) return state.config.vaxStart;
+  const ds = state.animals.filter(isActiveAnimal).map(a=>a.purchaseDate).filter(Boolean).sort();
+  return ds[0] || localToday();
 }
-function vaxDone(animalId, stepId){ return state.healthRecords.find(h=>h.animalId===animalId && h.vaxStep===stepId); }
-function vaxStatusOf(an){
-  const p = vaxProtocol(), today = localToday();
-  const steps = p.map((s,i)=>{ const due = addDaysISO(an.purchaseDate, s.day); return {s, i, due, done: !!vaxDone(an.id, s.id), late: daysBetween(today, due)}; });
-  return {steps, doneN: steps.filter(x=>x.done).length, next: steps.find(x=>!x.done) || null};
+function vaxDoneRec(stepId){ return state.healthRecords.filter(h=>h.vaxStep===stepId).sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0]; }
+function vaxSteps(){
+  const st = vaxStart(), today = localToday();
+  return vaxProtocol().map((s,i)=>{ const due = addDaysISO(st, s.day); const r = vaxDoneRec(s.id); return {s, i, due, done: r || null, late: daysBetween(today, due)}; });
 }
-// المستحق: لكل زيارة × دفعة (تاريخ الشراء) → الرؤوس اللي لسه ما خدتهاش، وموعدها خلال 3 أيام أو فات
-function vaxDueGroups(ahead){
-  ahead = ahead ?? 3;
-  const groups = {};
-  state.animals.filter(vaxEnrolled).forEach(an=>{
-    vaxStatusOf(an).steps.forEach(x=>{
-      if(x.done || x.late > ahead) return;
-      const k = x.s.id + '|' + an.purchaseDate;
-      (groups[k] = groups[k] || {step:x.s, idx:x.i, due:x.due, late:x.late, animals:[]}).animals.push(an);
-    });
-  });
-  return Object.values(groups).sort((a,b)=> a.due<b.due?-1:a.due>b.due?1:a.idx-b.idx);
-}
-function vaxDueCount(){ return vaxDueGroups(0).length; }
+function vaxDueCount(){ return vaxSteps().filter(x=>!x.done && x.late<=0).length; }
 const whenTxt = late => late<0 ? `متأخرة ${-late} يوم` : late===0 ? 'النهاردة' : `بعد ${late} يوم`;
-
-function renderVaxGroup(g, k){
-  const items = g.step.items;
-  const rows = g.animals.map(an=>{ const w = animalWeightNow(an);
-    return `<tr><td><label class="vx-ck"><input type="checkbox" data-vx-an="${an.id}" checked> <span class="tag">${edAttr(an.tagNumber)}</span></label></td><td>${w?fmt(w,0):'-'}</td>${items.map(it=>{ const d = doseFor(it, w); return `<td>${d!==null? fmt(d,1)+' سم' : '-'}</td>`; }).join('')}</tr>`; }).join('');
-  const tot = items.map(it=>{ let s = 0, ok = true; g.animals.forEach(an=>{ const d = doseFor(it, animalWeightNow(an)); if(d===null) ok=false; else s+=d; }); return ok ? fmt(s,1)+' سم' : '-'; });
-  return `<details class="fold vx-g" data-vx-key="${k}">
-    <summary><span><b>الزيارة ${g.idx+1} · ${g.animals.length} رأس</b><small>دفعة ${g.animals[0].purchaseDate} · ${g.step.label}</small></span>
-      <span class="badge ${g.late<0?'bad':g.late===0?'warn':''}">${whenTxt(g.late)}</span><i class="chev"></i></summary>
-    <div class="fold-b">
-      <div class="vx-items">${items.map(it=>`<div class="vx-it ${it.ask?'warn':''}"><b>${edAttr(it.n)}</b><small>${doseRule(it)}${it.route?' · '+edAttr(it.route):''}</small></div>`).join('')}</div>
-      <div class="table-scroll"><table class="v2t"><thead><tr><th>الرأس</th><th>الوزن</th>${items.map(it=>`<th>${edAttr(it.n)}</th>`).join('')}</tr></thead>
-        <tbody>${rows}<tr class="vx-tot"><td>الإجمالي</td><td></td>${tot.map(t=>`<td>${t}</td>`).join('')}</tr></tbody></table></div>
-      <div class="vx-act"><input type="date" data-vx-date value="${localToday()}"><button class="btn primary" type="button" data-vx-done="${g.step.id}">تم للمحددين</button></div>
-    </div></details>`;
-}
+function herdAvgW(){ const ws = state.animals.filter(isActiveAnimal).map(animalWeightNow).filter(w=>w>0); return ws.length ? ws.reduce((a,b)=>a+b,0)/ws.length : null; }
+function herdDoseTotal(it){ const act = state.animals.filter(isActiveAnimal); if(!act.length) return null; let s = 0; for(const an of act){ const d = doseFor(it, animalWeightNow(an)); if(d===null) return null; s += d; } return s; }
+function vaxNote(step, idx){ return `الزيارة ${idx+1}: ` + step.items.map(it=>it.n).join('، '); }
 
 function renderHealth(){
-  const groups = vaxDueGroups(3);
-  const enrolled = state.animals.filter(vaxEnrolled);
-  const outside = state.animals.filter(a=> isActiveAnimal(a) && a.purchaseDate && !vaxEnrolled(a));
-  const p = vaxProtocol(), open = uiPrefs.hOpen || {};
-  const active = state.animals.filter(isActiveAnimal);
-  const recs = state.healthRecords.slice().sort((a,b)=> String(b.date).localeCompare(String(a.date)));
-  const tagOf = id => { const a = state.animals.find(x=>x.id===id); return a ? a.tagNumber : '؟'; };
+  const steps = vaxSteps(), p = vaxProtocol(), open = uiPrefs.hOpen || {};
+  const act = state.animals.filter(isActiveAnimal), n = act.length;
+  const next = steps.find(x=>!x.done);
+  const doneN = steps.filter(x=>x.done).length;
+  const overdue = steps.filter(x=>!x.done && x.late<0).length;
+  const row = x => {
+    const isNext = next && x.i===next.i;
+    const meds = x.s.items.map(it=>{ const tot = herdDoseTotal(it), noDose = doseFor(it, 1)===null && !(parseFloat(it.per)>0);
+      return `<div class="vx-it ${it.ask?'warn':''}"><b>${edAttr(it.n)}</b><small>${noDose ? 'الجرعة: اسأل الدكتور' : doseRule(it)}${it.route?' · '+edAttr(it.route):''}</small>
+        ${tot!==null ? `<small>للقطيع (${n} رأس): <b>${fmt(tot,1)} سم</b></small>` : ''}</div>`; }).join('');
+    return `<details class="vx-row ${x.done?'ok':''}" ${isNext?'open':''}>
+      <summary><span class="vx-dot">${x.done?'✓':x.i+1}</span>
+        <span class="vx-t"><b>${x.s.items.map(it=>edAttr(it.n.replace(/\s*\(.*?\)/,''))).join(' + ')}</b><small>${x.done ? 'اتعملت '+x.done.date : x.due+' · '+whenTxt(x.late)}</small></span>
+        ${!x.done && x.late<=0 ? `<span class="badge ${x.late<0?'bad':'warn'}">${x.late<0?'متأخرة':'النهاردة'}</span>` : ''}<i class="chev"></i></summary>
+      <div class="vx-b"><div class="vx-items">${meds}</div>
+        ${x.done ? `<button class="btn secondary small" type="button" data-vx-undo="${x.s.id}">إلغاء "تم"</button>`
+          : `<div class="vx-act"><input type="date" data-vx-date value="${localToday()}"><button class="btn primary" type="button" data-vx-done="${x.s.id}">تم للقطيع كله</button></div>`}
+      </div></details>`;
+  };
   return `<div class="health-v2">
   <div class="card hc">
-    <div class="hc-h"><h3>المستحق دلوقتي</h3><button class="btn secondary small" type="button" data-sick>+ حالة مرضية</button></div>
-    ${groups.length ? groups.map((g,i)=>renderVaxGroup(g,i)).join('') : `<div class="empty">مفيش تحصينات مستحقة الأيام دي ✓</div>`}
-    ${groups.filter(g=>g.late<0).length>1 ? `<div class="vx-out muted">لو اللي فات اتعمل قبل كده <button class="btn secondary small" type="button" data-vx-catchup>علّم كل المتأخر تم</button></div>` : ''}
-    ${outside.length ? `<div class="vx-out muted">${outside.length} رأس اتشروا قبل البرنامج ومش داخلين فيه <button class="btn secondary small" type="button" data-vx-enroll>دخّلهم البرنامج</button></div>` : ''}
+    <div class="hc-h"><h3>التحصينات</h3><span class="ses-count">${doneN} من ${p.length}</span></div>
+    <div class="vx-top"><label>بداية البرنامج <input type="date" data-vx-start value="${vaxStart()}"></label>
+      <button class="btn secondary small" type="button" data-sick>+ حالة مرضية</button></div>
+    <div class="vx-list">${steps.map(row).join('')}</div>
+    ${overdue>1 ? `<div class="vx-out muted">لو اللي فات اتعمل قبل كده <button class="btn secondary small" type="button" data-vx-catchup>علّم كل المتأخر تم</button></div>` : ''}
   </div>
-
-  <details class="fold card hc" data-hfold="herd" ${open.herd?'open':''}>
-    <summary><span><b>متابعة القطيع</b><small>${enrolled.length} رأس في البرنامج</small></span><i class="chev"></i></summary>
-    <div class="fold-b">${enrolled.length ? `<div class="table-scroll"><table class="v2t"><thead><tr><th>الرأس</th><th>التقدم</th><th>الجاية</th></tr></thead><tbody>
-      ${enrolled.map(an=>{ const st = vaxStatusOf(an); return `<tr><td><span class="tag" data-open-animal="${an.id}">${edAttr(an.tagNumber)}</span></td>
-        <td><div class="vx-bar"><i style="width:${Math.round(st.doneN/p.length*100)}%"></i></div><small>${st.doneN} من ${p.length}</small></td>
-        <td>${st.next ? `الزيارة ${st.next.i+1} · <span class="${st.next.late<0?'bad':''}">${whenTxt(st.next.late)}</span>` : '<span class="good">خلص ✓</span>'}</td></tr>`; }).join('')}
-      </tbody></table></div>` : '<div class="empty">مفيش رؤوس في البرنامج</div>'}</div>
-  </details>
-
   <details class="fold card hc" data-hfold="log" ${open.log?'open':''}>
-    <summary><span><b>السجل</b><small>${recs.length} سجل</small></span><i class="chev"></i></summary>
-    <div class="fold-b">
-      <select data-hlog-filter><option value="">كل الرؤوس</option>${state.animals.map(a=>`<option value="${a.id}">${edAttr(a.tagNumber)}</option>`).join('')}</select>
-      ${recs.length ? `<div class="table-scroll"><table class="v2t" id="hlogT"><thead><tr><th>الرأس</th><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th></th></tr></thead><tbody>
-        ${recs.map(h=>`<tr data-an="${h.animalId}"><td><span class="tag">${edAttr(tagOf(h.animalId))}</span></td><td>${h.date||'-'}</td><td>${edAttr(h.type||'')}</td><td>${edAttr(h.note||'-')}</td>
-          <td><button class="btn danger small" type="button" data-del-health="${h.id}">حذف</button></td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">لسه مفيش سجلات</div>'}
-    </div>
+    <summary><span><b>السجل</b><small>العلاج والملاحظات</small></span><i class="chev"></i></summary>
+    <div class="fold-b">${renderHealthLog()}</div>
   </details>
-
   <details class="fold card hc" data-hfold="manual" ${open.manual?'open':''}>
-    <summary><span><b>تسجيل يدوي</b><small>أي حاجة خارج البرنامج</small></span><i class="chev"></i></summary>
-    <div class="fold-b">${active.length ? `<form id="healthForm"><div class="form-grid">
-      <div><label>الرأس</label><select name="animalId" required>${active.map(a=>`<option value="${a.id}">${edAttr(a.tagNumber)}</option>`).join('')}</select></div>
+    <summary><span><b>تسجيل يدوي</b><small>لرأس واحدة</small></span><i class="chev"></i></summary>
+    <div class="fold-b">${n ? `<form id="healthForm"><div class="form-grid">
+      <div><label>الرأس</label><select name="animalId" required>${act.map(a=>`<option value="${a.id}">${edAttr(a.tagNumber)}</option>`).join('')}</select></div>
       <div><label>النوع</label><select name="type">${HEALTH_TYPES.map(t=>`<option>${t}</option>`).join('')}</select></div>
       <div><label>التاريخ</label><input required type="date" name="date" value="${localToday()}"></div>
       <div><label>موعد قادم (اختياري)</label><input type="date" name="nextDueDate"></div>
       <div><label>ملاحظات</label><input name="note" placeholder="اسم الدواء والجرعة"></div>
     </div><button class="btn" type="submit">إضافة</button></form>` : '<div class="empty">ضيف حيوانات الأول</div>'}</div>
   </details>
-
   <details class="fold card hc" data-hfold="proto" ${open.proto?'open':''}>
-    <summary><span><b>البرنامج والجرعات</b><small>${p.length} زيارات · تقدر تعدّل</small></span><i class="chev"></i></summary>
+    <summary><span><b>تعديل الجرعات</b><small>جدول الدكتور</small></span><i class="chev"></i></summary>
     <div class="fold-b">${renderVaxEditor()}</div>
   </details>
   </div>`;
+}
+// السجل: تحصينات البرنامج اللي اتسجلت لكل رأس بتتجمع في سطر واحد، وآخر 10 بس
+function renderHealthLog(){
+  const tagOf = id => { const a = state.animals.find(x=>x.id===id); return a ? a.tagNumber : ''; };
+  const rows = [], seen = {};
+  state.healthRecords.slice().sort((a,b)=> String(b.date).localeCompare(String(a.date))).forEach(h=>{
+    if(h.vaxStep){ const k = h.vaxStep+'|'+h.date; if(seen[k]){ seen[k].ids.push(h.id); return; } seen[k] = {date:h.date, who:'القطيع', what: String(h.note||h.type).split(':')[0] + ': ' + (vaxProtocol().find(s=>s.id===h.vaxStep)||{items:[]}).items.map(it=>it.n).join('، '), ids:[h.id]}; rows.push(seen[k]); }
+    else rows.push({date:h.date, who: tagOf(h.animalId) || 'القطيع', what: [h.type, h.note].filter(Boolean).join(' · '), ids:[h.id]});
+  });
+  if(!rows.length) return '<div class="empty">لسه مفيش سجلات</div>';
+  const all = uiPrefs.hLogAll;
+  return `<div class="tx">${rows.slice(0, all?rows.length:10).map(r=>`<div class="tx-r"><span><b>${edAttr(r.who)}</b> · ${edAttr(r.what)}</span>
+    <span class="vx-lr"><small>${r.date||''}</small><button class="btn danger small" type="button" data-hdel="${r.ids.join(',')}">حذف</button></span></div>`).join('')}</div>
+    ${rows.length>10 ? `<button class="btn secondary small" type="button" data-hlog-all>${all?'أقل':'عرض الكل ('+rows.length+')'}</button>` : ''}`;
 }
 
 function renderVaxEditor(){
@@ -5730,57 +5725,39 @@ function openSickCase(){
 
 function attachV2dHandlers(){
   if(activeTab !== 'health') return;
-  document.querySelectorAll('[data-sick]').forEach(b=> b.addEventListener('click', openSickCase));
-  document.querySelectorAll('details[data-hfold]').forEach(d=> d.addEventListener('toggle', ()=>{
+  const C = document.querySelector('#content .health-v2'); if(!C) return;
+  C.querySelectorAll('[data-sick]').forEach(b=> b.addEventListener('click', openSickCase));
+  C.querySelectorAll('details[data-hfold]').forEach(d=> d.addEventListener('toggle', ()=>{
     const o = uiPrefs.hOpen || (uiPrefs.hOpen = {}); o[d.dataset.hfold] = d.open; saveUiPrefs(); }));
-  document.querySelectorAll('[data-vx-done]').forEach(b=> b.addEventListener('click', async ()=>{
-    const g = b.closest('.vx-g'), stepId = b.dataset.vxDone;
-    const step = vaxProtocol().find(s=>s.id===stepId), idx = vaxProtocol().indexOf(step);
-    const date = g.querySelector('[data-vx-date]').value || localToday();
-    const ids = Array.from(g.querySelectorAll('[data-vx-an]:checked')).map(c=>c.dataset.vxAn);
-    if(!ids.length){ showToast('اختار رأس واحدة على الأقل'); return; }
-    ids.forEach(id=>{ const an = state.animals.find(a=>a.id===id); const w = animalWeightNow(an);
-      const note = `الزيارة ${idx+1}: ` + step.items.map(it=>{ const d = doseFor(it,w); return `${it.n}${d!==null?' '+fmt(d,1)+' سم':''}`; }).join('، ');
-      state.healthRecords.push({id:uid(), animalId:id, type:'تحصين — البرنامج', date, nextDueDate:'', note, vaxStep:stepId}); });
-    await persist('healthRecords'); showToast(`اتسجلت الزيارة ${idx+1} لـ ${ids.length} رأس`); render();
-  }));
-  const cu = document.querySelector('[data-vx-catchup]');
-  if(cu) cu.addEventListener('click', async ()=>{
-    const gs = vaxDueGroups(0).filter(g=>g.late<0);
-    if(!(await appConfirm(`هيتسجل ${gs.length} زيارة متأخرة إنها اتعملت في مواعيدها. تكمل؟`, 'علّمها تم'))) return;
-    gs.forEach(g=>{ g.animals.forEach(an=>{ const w = animalWeightNow(an);
-      const note = `الزيارة ${g.idx+1}: ` + g.step.items.map(it=>{ const d = doseFor(it,w); return `${it.n}${d!==null?' '+fmt(d,1)+' سم':''}`; }).join('، ');
-      state.healthRecords.push({id:uid(), animalId:an.id, type:'تحصين — البرنامج', date:g.due, nextDueDate:'', note, vaxStep:g.step.id}); }); });
-    await persist('healthRecords'); showToast('اتسجل'); render();
+  const sd = C.querySelector('[data-vx-start]');
+  if(sd) sd.addEventListener('change', async ()=>{ if(!sd.value) return; state.config.vaxStart = sd.value; await persist('config'); render(); });
+  C.addEventListener('click', async e=>{
+    const t = e.target;
+    const done = t.closest('[data-vx-done]');
+    if(done){ const p = vaxProtocol(), step = p.find(s=>s.id===done.dataset.vxDone), idx = p.indexOf(step);
+      const date = done.parentNode.querySelector('[data-vx-date]').value || localToday();
+      state.healthRecords.push({id:uid(), animalId:'', type:'تحصين — البرنامج', date, nextDueDate:'', note: vaxNote(step, idx), vaxStep: step.id});
+      await persist('healthRecords'); showToast(`تمت الزيارة ${idx+1} للقطيع`); render(); return; }
+    const undo = t.closest('[data-vx-undo]');
+    if(undo){ state.healthRecords = state.healthRecords.filter(h=>h.vaxStep!==undo.dataset.vxUndo); await persist('healthRecords'); render(); return; }
+    if(t.closest('[data-vx-catchup]')){
+      const late = vaxSteps().filter(x=>!x.done && x.late<0);
+      if(!(await appConfirm(`هيتسجل ${late.length} زيارة متأخرة إنها اتعملت في مواعيدها. تكمل؟`, 'علّمها تم'))) return;
+      late.forEach(x=> state.healthRecords.push({id:uid(), animalId:'', type:'تحصين — البرنامج', date:x.due, nextDueDate:'', note: vaxNote(x.s, x.i), vaxStep:x.s.id}));
+      await persist('healthRecords'); render(); return; }
+    const hd = t.closest('[data-hdel]');
+    if(hd){ const ids = new Set(hd.dataset.hdel.split(',')); state.healthRecords = state.healthRecords.filter(h=>!ids.has(h.id)); await persist('healthRecords'); showToast('اتحذف'); render(); return; }
+    if(t.closest('[data-hlog-all]')){ uiPrefs.hLogAll = !uiPrefs.hLogAll; saveUiPrefs(); render(); return; }
+    if(t.closest('[data-vx-rm]')){ t.closest('[data-vx-row]').remove(); return; }
+    if(t.closest('[data-vx-add]')){ const box = t.closest('[data-vx-step],[data-vx-treat]'); const tmp = document.createElement('div');
+      tmp.innerHTML = renderVaxEditor(); const r = tmp.querySelector('[data-vx-row]').cloneNode(true); r.dataset.vxRow = 'new'; r.querySelectorAll('input').forEach(i=>i.value=''); box.appendChild(r); return; }
+    if(t.closest('[data-vx-save]')){ const {prot, treat} = readVaxEditor(); state.config.vaxProtocol = prot; state.config.vaxTreat = treat; await persist('config'); showToast('اتحفظ البرنامج'); render(); return; }
+    if(t.closest('[data-vx-reset]')){ if(!(await appConfirm('ترجع للجدول الأصلي وتلغي تعديلاتك على الجرعات؟', 'رجّع'))) return;
+      delete state.config.vaxProtocol; delete state.config.vaxTreat; await persist('config'); render(); }
   });
-  const en = document.querySelector('[data-vx-enroll]');
-  if(en) en.addEventListener('click', async ()=>{
-    if(!(await appConfirm('هيدخلوا البرنامج من تاريخ شرائهم، والزيارات اللي فاتت هتظهر متأخرة وتقدر تعلّمها "تم". تكمل؟', 'دخّلهم'))) return;
-    state.animals.forEach(a=>{ if(isActiveAnimal(a) && a.purchaseDate && !vaxEnrolled(a)) a.vaxEnrolled = true; });
-    await persist('animals'); render();
-  });
-  const flt = document.querySelector('[data-hlog-filter]');
-  if(flt) flt.addEventListener('change', ()=> document.querySelectorAll('#hlogT tbody tr').forEach(r=> r.style.display = (!flt.value || r.dataset.an===flt.value) ? '' : 'none'));
-  const ed = document.getElementById('vxEditor');
-  if(ed){
-    ed.addEventListener('click', async e=>{
-      const t = e.target;
-      if(t.closest('[data-vx-rm]')){ t.closest('[data-vx-row]').remove(); return; }
-      if(t.closest('[data-vx-add]')){ const box = t.closest('[data-vx-step],[data-vx-treat]'); const tmp = document.createElement('div');
-        tmp.innerHTML = renderVaxEditor(); const r = tmp.querySelector('[data-vx-row]').cloneNode(true); r.dataset.vxRow = 'new'; r.querySelectorAll('input').forEach(i=>i.value=''); box.appendChild(r); return; }
-      if(t.closest('[data-vx-save]')){ const {prot, treat} = readVaxEditor(); state.config.vaxProtocol = prot; state.config.vaxTreat = treat; await persist('config'); showToast('اتحفظ البرنامج'); render(); return; }
-      if(t.closest('[data-vx-reset]')){ if(!(await appConfirm('ترجع للجدول الأصلي وتلغي تعديلاتك على الجرعات؟', 'رجّع'))) return;
-        delete state.config.vaxProtocol; delete state.config.vaxTreat; await persist('config'); render(); }
-    });
-  }
 }
-// سطر التحصين في ملف الحيوان
-function animalVaxLine(an){
-  if(!vaxEnrolled(an)) return '';
-  const st = vaxStatusOf(an), n = vaxProtocol().length;
-  return `<div class="vx-line" data-tab="health"><span>💉 التحصين ${st.doneN} من ${n}</span><div class="vx-bar"><i style="width:${Math.round(st.doneN/n*100)}%"></i></div>
-    <small>${st.next ? `الجاية: الزيارة ${st.next.i+1} · ${whenTxt(st.next.late)}` : 'خلص البرنامج ✓'}</small></div>`;
-}
+function animalVaxLine(an){ return ''; }
+
 
 // ---------- شاشة "الأوزان": اللي اتوزن في اليوم ده يتعلّم ✓ ويروح آخر القائمة ----------
 function enhanceWeightForm(){
