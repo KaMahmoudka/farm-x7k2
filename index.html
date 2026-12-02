@@ -1206,6 +1206,9 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .feed-more .fold-b > .card{box-shadow:none;border:0;padding:0;margin:0 0 16px;background:transparent}
 .stock-f{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
 .mo-sp{display:grid;gap:8px;margin-bottom:14px}.mo-r{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.mo-r span{color:var(--ink-soft)}.csv3{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid rgba(127,127,127,.2)}
+.nav-back{border:0;background:rgba(127,127,127,.14);color:inherit;font:inherit;font-weight:700;font-size:14px;padding:6px 12px;border-radius:10px;cursor:pointer;margin-inline-end:10px;white-space:nowrap}
+.nav-back[hidden]{display:none}
+.page-title{display:flex;align-items:center;flex-wrap:wrap}
 
 </style>
 </head>
@@ -6470,6 +6473,39 @@ document.addEventListener('click', e=>{
   if(!rows.length){ showToast(L('مفيش بيانات','No data')); return; }
   saveTextFile(`${r.label}-${localToday()}.csv`, '\ufeff' + toCsv(rows), 'text/csv;charset=utf-8');
 });
+
+// ---------- زرار رجوع: بيرجعك للصفحة اللي كنت فيها (وزرار الرجوع في الموبايل كمان) ----------
+const navStack = [];
+let navCur = null, navRestoring = false;
+const navKey = () => activeTab + '|' + (selectedAnimalId || '');
+function navUpdateBtn(){
+  let b = document.getElementById('navBack');
+  if(!b){ const t = document.querySelector('.page-title'); if(!t) return;
+    b = document.createElement('button'); b.id = 'navBack'; b.type = 'button'; b.className = 'nav-back';
+    b.addEventListener('click', ()=>{ try{ history.back(); }catch(e){ navGoBack(); } });
+    t.prepend(b); }
+  b.textContent = L('→ رجوع', '← Back');
+  b.hidden = !navStack.length;
+}
+function navTrack(){
+  const k = navKey();
+  if(navCur && k !== navCur.k && !navRestoring){
+    navStack.push(navCur); if(navStack.length > 40) navStack.shift();
+    try{ history.pushState({farmNav: navStack.length}, ''); }catch(e){}
+  }
+  if(!navCur || k !== navCur.k) navCur = {k, tab: activeTab, animal: selectedAnimalId, y: 0};
+  navUpdateBtn();
+}
+function navGoBack(){
+  const p = navStack.pop(); if(!p) return false;
+  navRestoring = true; activeTab = p.tab; selectedAnimalId = p.animal; navCur = null;
+  render(); navRestoring = false;
+  requestAnimationFrame(()=> window.scrollTo({top: p.y || 0}));
+  return true;
+}
+window.addEventListener('scroll', ()=>{ if(navCur) navCur.y = window.scrollY; }, {passive:true});
+window.addEventListener('popstate', ()=>{ navGoBack(); });
+{ const _render = render; render = function(){ const r = _render.apply(this, arguments); navTrack(); return r; }; }
 
 loadAll();
 </script>
