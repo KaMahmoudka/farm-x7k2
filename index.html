@@ -6668,7 +6668,8 @@ function herdKpis(){
   let gain = 0, weighed = 0;
   cyc.forEach(a=>{ const lw = latestWeightOf(a), pw = parseFloat(a.purchaseWeight)||0; if(lw && pw){ gain += Math.max(0, lw.weight - pw); weighed++; } });
   const stock = computeStock();
-  const feedKg = share * stock.reduce((t,r)=> t + r.used, 0);
+  // تحويل العلف = العلف المركز اللي اتأكل فعلاً بس (مش التبن والدريس، ومش المشترى كله)
+  const feedKg = share * stock.filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.used, 0);
   const feedCost = share * stock.reduce((t,r)=> t + r.used * (r.kgPrice || 0), 0);
   const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
   const other = share * state.expenses.filter(e=> e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
@@ -6687,7 +6688,7 @@ function benchCard(){
   return `<div class="card hc bench"><div class="hc-h"><h3>${L('قطيعك مقارنة بالمعدلات العالمية','Your herd vs world benchmarks')}</h3></div>
     <div class="table-scroll"><table class="v2t"><thead><tr><th></th><th>${L('عندك','Yours')}</th><th></th><th>${L('المعدل','Benchmark')}</th></tr></thead><tbody>
       ${row(L('الزيادة اليومية','Daily gain'), k.adg!==null ? fmt(k.adg,2)+' '+L('كجم','kg') : '-', lv(k.adg, 1.2, 0.9), L('1.2–1.5 كجم','1.2–1.5 kg'))}
-      ${row(L('تحويل العلف','Feed conversion'), k.fcr!==null ? fmt(k.fcr,1)+' '+L('كجم علف/كجم','kg feed/kg') : '-', lv(k.fcr, 8, 10, true), L('6–8 كجم علف لكل كيلو زيادة','6–8 kg feed per kg gain'))}
+      ${row(L('تحويل العلف','Feed conversion'), k.fcr!==null ? fmt(k.fcr,1)+' '+L('كجم علف/كجم','kg feed/kg') : '-', lv(k.fcr, 8, 10, true), L('6–8 كجم علف مركز لكل كيلو زيادة','6–8 kg feed per kg gain'))}
       ${row(L('تكلفة الكيلو الزيادة','Cost per kg gain'), k.cog!==null ? fmt(k.cog,0)+' '+L('ج','EGP') : '-', k.cog===null || !k.sell ? null : (k.cog <= k.sell*0.7 ? 2 : k.cog < k.sell ? 1 : 0), L(`أقل من سعر البيع (${fmt(k.sell,0)} ج)`, `Below the sale price (${fmt(k.sell,0)} EGP)`))}
     </tbody></table></div>
     <p class="muted" style="margin:6px 0 0">${L('تكلفة الكيلو الزيادة = (العلف اللي اتاكل + بيطري ومصاريف تانية) ÷ الكيلوهات اللي زادت. لو أعلى من سعر البيع يبقى كل يوم تسمين زيادة بيخسرك.','Cost per kg gain = (feed eaten + vet and other costs) ÷ kg gained. If it is above the sale price, every extra fattening day loses money.')}</p>
@@ -6807,6 +6808,12 @@ function homeMiniKpis(){
     ${kpi(L('تحويل العلف','Feed conversion'), k.fcr!==null ? fmt(k.fcr,1)+' '+L('كجم علف/كجم','kg feed/kg') : '-', fcrCls)}
   </div>`;
 }
+
+// العلف المركز اللي اتأكل فعلاً (من التغذية المسجلة / العليقة الثابتة / البرنامج) — مش اللي اتشترى
+function concEatenKg(){ try{ return computeStock().filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.used, 0); }catch(e){ return 0; } }
+{ const _cfs = computeFeedStats;
+  computeFeedStats = function(){ const o = _cfs(); const k = (()=>{ try{ return herdKpis(); }catch(e){ return null; } })();
+    o.totalFeedKg = concEatenKg(); o.fcr = k ? k.fcr : (o.totalGainKg > 0 && o.totalFeedKg > 0 ? o.totalFeedKg / o.totalGainKg : null); return o; }; }
 
 loadAll();
 </script>
