@@ -2102,7 +2102,8 @@ Object.assign(I18N_EN, {
   "الأيام":"Days","الزيادة الكلية":"Total gain","التقييم":"Rating","المشترى كجم":"Bought kg","المستهلك كجم":"Used kg","⚠️ قرّب يخلص (أقل من أسبوع): {0}":"⚠️ Running low (under a week): {0}","دراسة الجدوى":"Feasibility","حساب المشاركة":"Partnership",
   "آخر تحديث: {0}{1}{2}":"Last updated: {0}{1}{2}","آخر تحديث: {0}-{1}-{2}":"Last updated: {0}-{1}-{2}",
   "سجّل تغذية النهارده":"Log today's feeding","تغذية النهارده":"Today's feeding",
-  "العليقة الثابتة بتخلص بعد {0} يوم":"Fixed ration ends in {0} days","العليقة الثابتة بتخلص النهارده":"Fixed ration ends today"
+  "العليقة الثابتة بتخلص بعد {0} يوم":"Fixed ration ends in {0} days","العليقة الثابتة بتخلص النهارده":"Fixed ration ends today",
+  "لو بعت النهاردة":"If sold today"
 });
 
 const I18N_PHRASE_RE = (()=>{
@@ -5322,7 +5323,7 @@ function renderHome(){
       ${kpi('الرؤوس', active.length)}
       ${kpi('متوسط الوزن', (()=>{ const hw = computeHerdWeightStats(); return hw.avgActiveWeight!==null ? fmt(hw.avgActiveWeight,1)+' كجم' : '-'; })())}
       ${kpi('زيادة/يوم', adg!==null ? fmt(adg,2)+' كجم' : '-')}
-      ${kpi('مكسب متوقع', net!==null ? moneyShort(net) : moneyShort(fin.netProfit), (net??fin.netProfit)>=0?'good':'bad')}
+      ${kpi('لو بعت النهاردة', net!==null ? moneyShort(net) : moneyShort(fin.netProfit), (net??fin.netProfit)>=0?'good':'bad')}
     </div>
     ${homeKpi2()}
     <div class="home-mid one">
@@ -5379,7 +5380,7 @@ function renderMoney(){
       ${kpi('إجمالي المصاريف (مع الشراء)', money0(totalOut))}
       ${kpi('إجمالي المبيعات', money0(fin.totalSales))}
       ${kpi('قيمة القطيع الحالية', sc.projectedValue!==null ? money0(sc.projectedValue) : '<span class="muted">سجّل سعر السوق</span>')}
-      ${kpi('صافي متوقع', sc.totalPosition!==null ? moneyShort(sc.totalPosition) : moneyShort(fin.netProfit), (sc.totalPosition??fin.netProfit)>=0?'good':'bad')}
+      ${kpi('لو بعت النهاردة', sc.totalPosition!==null ? moneyShort(sc.totalPosition) : moneyShort(fin.netProfit), (sc.totalPosition??fin.netProfit)>=0?'good':'bad')}
     </div>
     <div class="home-mid">
       <div class="card hc"><div class="hc-h"><h3>توزيع المصاريف</h3></div>
@@ -6000,7 +6001,7 @@ document.addEventListener('change', e=>{
 
 // ---------- شرح صغير أول مرة لكل شاشة ----------
 const TIPS = {
-  home: ['دي نظرة سريعة على المزرعة. التفاصيل والجداول في التقارير.', 'A quick look at the farm. Details and tables are in Reports.'],
+  home: ['دي نظرة سريعة على المزرعة. المكسب لآخر الدورة في الحسابات ← قبل ما تشتري ← القطيع الحالي.', 'A quick look at the farm. End-of-cycle profit is in Money → Before buying → Current herd.'],
   animals: ['اضغط على أي حيوان عشان تفتح ملفه وصورته وأوزانه.', 'Tap any animal to open its file, photo and weights.'],
   session: ['اكتب الوزن واضغط Enter: بيتحفظ وتروح للي بعده.', 'Type the weight and press Enter: it saves and moves to the next.'],
   weights: ['اللي اتوزن النهاردة عليه ✓ وبينزل آخر القائمة.', 'Animals weighed today get a ✓ and move to the end.'],
@@ -6282,7 +6283,11 @@ const addDay = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getD
 function feedPlans(){ return state.config.feedPlans || []; }
 const planEnd = p => addDay(p.start, (parseInt(p.days)||0) - 1);
 function planOn(d){ return feedPlans().filter(p=> p.start <= d && d <= planEnd(p)).pop() || null; }
-function headsOn(d){ return state.animals.filter(a=>{ if(!a.purchaseDate || a.purchaseDate > d) return false; const ex = animalExitDate(a); return !ex || String(ex).slice(0,10) > d; }).length; }
+function headsOn(d){ return state.animals.filter(a=>{ if(!a.purchaseDate || a.purchaseDate > d) return false; if(isActiveAnimal(a)) return true; const ex = animalExitDate(a); return !!ex && String(ex).slice(0,10) > d; }).length; }
+// نصيب القطيع الحالي من المصاريف اللي اتصرفت (بالرأس-يوم)، عشان اللي اتباع أو نفق ما يدخلش في الحساب
+function activeShare(from){ const today = localToday(); let all = 0, cur = 0;
+  state.animals.forEach(a=>{ if(!a.purchaseDate) return; const st = a.purchaseDate > from ? a.purchaseDate : from; const ex = isActiveAnimal(a) ? today : String(animalExitDate(a)||'').slice(0,10); if(!ex) return; const d = dBetween(st, ex) + 1; all += d; if(isActiveAnimal(a)) cur += d; });
+  return all > 0 ? cur/all : 1; }
 // كجم للقطيع كله في يوم d من صنف s حسب العليقة الثابتة (null = مفيش عليقة للصنف ده)
 function planKg(d, s){ const p = planOn(d); if(!p || p.perHead[s] === undefined || p.perHead[s] === '') return null; return (parseFloat(p.perHead[s])||0) * headsOn(d); }
 function computeStock(){
@@ -6456,18 +6461,14 @@ function hsCalc(c){
   const noPrice = futFeed.filter(x=>!x.cost).map(x=>x.s);
   futFeed = futFeed.filter(x=>x.cost>0);
   const cStart = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0] || today;
-  const gone = state.animals.filter(a=> !isActiveAnimal(a) && a.purchaseDate && (String(animalExitDate(a)||'').slice(0,10) || a.purchaseDate) >= cStart);
-  const gonePaid = gone.reduce((t,a)=> t + (parseFloat(a.purchasePrice)||0), 0);
-  const soldRev = (state.sales||[]).filter(x=> gone.some(a=>a.id===x.animalId)).reduce((t,x)=> t + (parseFloat(x.salePrice)||0), 0);
-  const deadN = gone.filter(a=>a.status==='نافق').length, soldN = gone.filter(a=>a.status==='مباع').length;
+  const share = activeShare(cStart);
   const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
-  const feedSpent = state.expenses.filter(e=>e.category==='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
-  const otherSpent = state.expenses.filter(e=>e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
-  paid += gonePaid;
+  const feedSpent = share * state.expenses.filter(e=>e.category==='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  const otherSpent = share * state.expenses.filter(e=>e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
   const futFeedCost = futFeed.reduce((t,x)=>t+x.cost,0), futOther = otherMonth / 30 * futOtherDays;
-  const cost = paid + feedSpent + futFeedCost + otherSpent + futOther, revenue = finalW * sell + soldRev, profit = revenue - cost;
+  const cost = paid + feedSpent + futFeedCost + otherSpent + futOther, revenue = finalW * sell, profit = revenue - cost;
   const start = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0];
-  return {soldRev, soldN, deadN, gonePaid, n, N, adg, sell, otherMonth, paid, feedSpent, futFeed, futFeedCost, otherSpent, futOther, cost, revenue, profit, finalW,
+  return {share, n, N, adg, sell, otherMonth, paid, feedSpent, futFeed, futFeedCost, otherSpent, futOther, cost, revenue, profit, finalW,
     ratios, noPrice, roi: cost>0 ? profit/cost*100 : 0, be: finalW>0 ? cost/finalW : 0, elapsed: start ? dBetween(start, today) : 0, marks, d};
 }
 function renderHerdStudy(){
@@ -6489,8 +6490,7 @@ function renderHerdStudy(){
       ${kpi(r.profit>=0 ? L('المكسب','Profit') : L('الخسارة','Loss'), `${money0(Math.abs(r.profit))} · ${fmt(r.roi,1)}%`, r.profit>=0?'good':'bad')}
     </div>
     <div class="table-scroll"><table class="v2t"><tbody>
-      ${r.soldRev ? line(L(`اتباع (${r.soldN} رأس)`, `Already sold (${r.soldN} head)`), r.soldRev, 'pc-net') : ''}
-      ${line(L('شراء العجول (اتدفع)','Animal purchase (paid)') + (r.deadN ? L(` · منهم ${r.deadN} نافق`, ` · incl. ${r.deadN} dead`) : ''), r.paid)}
+      ${line(L('شراء العجول (اتدفع)','Animal purchase (paid)'), r.paid)}
       ${line(L('علف اتصرف لحد النهاردة','Feed spent so far'), r.feedSpent)}
       ${line(L('علف لسه هيتشتري','Feed still to buy'), r.futFeedCost)}
       ${r.futFeed.map(x=>`<tr class="pc-net"><td>&nbsp;&nbsp;${x.s}: ${fmt(x.kg/1000,1)} ${L('طن','t')}</td><td>${money0(x.cost)}</td></tr>`).join('')}
@@ -6534,6 +6534,10 @@ function monthSpend(ym){
 }
 function extraScreens(){
   migrateThr();
+  tuckGoneAnimals();
+  syncReminders();
+  { const c1 = document.getElementById('content'); if(c1 && activeTab==='guide' && !c1.querySelector('.rem-card')){ const t = document.createElement('div'); t.innerHTML = remindersCard(); const tip = c1.querySelector('.tip1'); tip ? tip.after(t.firstElementChild) : c1.prepend(t.firstElementChild); } }
+  { const c0 = document.getElementById('content'); if(c0 && activeTab==='performance' && !c0.querySelector('.bench')){ const t = document.createElement('div'); t.innerHTML = benchCard(); const el = t.firstElementChild; if(el){ const tip = c0.querySelector('.tip1'); tip ? tip.after(el) : c0.prepend(el); } } }
   const c = document.getElementById('content'); if(!c) return;
   if(activeTab==='money' && !c.querySelector('.mo-sp')){
     const now = new Date(), ym = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
@@ -6631,6 +6635,108 @@ document.addEventListener('click', async e=>{
 });
 
 function migrateThr(){ if(state.config && !state.config.thrV2 && (state.config.threshold === 0.6 || state.config.threshold === '0.6')){ state.config.threshold = 0.9; state.config.thrV2 = 1; persist('config'); render(); } }
+
+// ---------- مؤشرات القطيع مقارنة بالمعدلات العالمية ----------
+function herdKpis(){
+  const act = state.animals.filter(isActiveAnimal);
+  const cStart = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0];
+  if(!cStart) return null;
+  const cyc = act, share = activeShare(cStart);
+  let gain = 0, weighed = 0;
+  cyc.forEach(a=>{ const lw = latestWeightOf(a), pw = parseFloat(a.purchaseWeight)||0; if(lw && pw){ gain += Math.max(0, lw.weight - pw); weighed++; } });
+  const stock = computeStock();
+  const feedKg = share * stock.reduce((t,r)=> t + r.used, 0);
+  const feedCost = share * stock.reduce((t,r)=> t + r.used * (r.kgPrice || 0), 0);
+  const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
+  const other = share * state.expenses.filter(e=> e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  const rates = computePerformance().filter(x=> isActiveAnimal(x.animal) && x.rate > 0).map(x=>x.rate);
+  const adg = rates.length ? rates.reduce((a,b)=>a+b,0)/rates.length : null;
+  const mp = getLatestMarketPrice(), sell = mp ? parseFloat(mp.pricePerKg) : parseFloat((state.feasibility.params||{}).sellPricePerKg) || 0;
+  const dead = cyc.filter(a=>a.status==='نافق').length;
+  return {adg, fcr: gain > 0 && feedKg > 0 ? feedKg/gain : null, cog: gain > 0 ? (feedCost + other)/gain : null, sell,
+    mort: cyc.length ? dead/cyc.length*100 : 0, dead, total: cyc.length, weighed};
+}
+function benchCard(){
+  const k = herdKpis(); if(!k) return '';
+  const tag = (lvl) => lvl===2 ? `<span class="badge good">${L('كويس','Good')}</span>` : lvl===1 ? `<span class="badge warn">${L('مقبول','OK')}</span>` : lvl===0 ? `<span class="badge bad">${L('ضعيف','Weak')}</span>` : '<span class="muted">-</span>';
+  const row = (name, val, lvl, std) => `<tr><td><b>${name}</b></td><td>${val}</td><td>${tag(lvl)}</td><td class="muted">${std}</td></tr>`;
+  const lv = (v, good, ok, lower) => v===null ? null : lower ? (v<=good?2:v<=ok?1:0) : (v>=good?2:v>=ok?1:0);
+  return `<div class="card hc bench"><div class="hc-h"><h3>${L('قطيعك مقارنة بالمعدلات العالمية','Your herd vs world benchmarks')}</h3></div>
+    <div class="table-scroll"><table class="v2t"><thead><tr><th></th><th>${L('عندك','Yours')}</th><th></th><th>${L('المعدل','Benchmark')}</th></tr></thead><tbody>
+      ${row(L('الزيادة اليومية','Daily gain'), k.adg!==null ? fmt(k.adg,2)+' '+L('كجم','kg') : '-', lv(k.adg, 1.2, 0.9), L('1.2–1.5 كجم','1.2–1.5 kg'))}
+      ${row(L('تحويل العلف','Feed conversion'), k.fcr!==null ? fmt(k.fcr,1)+' '+L('كجم علف/كجم','kg feed/kg') : '-', lv(k.fcr, 8, 10, true), L('6–8 كجم علف لكل كيلو زيادة','6–8 kg feed per kg gain'))}
+      ${row(L('تكلفة الكيلو الزيادة','Cost per kg gain'), k.cog!==null ? fmt(k.cog,0)+' '+L('ج','EGP') : '-', k.cog===null || !k.sell ? null : (k.cog <= k.sell*0.7 ? 2 : k.cog < k.sell ? 1 : 0), L(`أقل من سعر البيع (${fmt(k.sell,0)} ج)`, `Below the sale price (${fmt(k.sell,0)} EGP)`))}
+    </tbody></table></div>
+    <p class="muted" style="margin:6px 0 0">${L('تكلفة الكيلو الزيادة = (العلف اللي اتاكل + بيطري ومصاريف تانية) ÷ الكيلوهات اللي زادت. لو أعلى من سعر البيع يبقى كل يوم تسمين زيادة بيخسرك.','Cost per kg gain = (feed eaten + vet and other costs) ÷ kg gained. If it is above the sale price, every extra fattening day loses money.')}</p>
+  </div>`;
+}
+
+// ---------- تنبيهات الموبايل: أندرويد (تنبيه الساعة 9) + تقويم للآيفون والكمبيوتر ----------
+function reminderList(){
+  const today = localToday(), out = [];
+  if(!state.animals.some(isActiveAnimal)) return out;
+  vaxSteps().filter(x=> !x.done && x.due >= today).forEach(x=>{
+    const names = x.s.items.map(it=> vxName(it.n).replace(/\s*\(.*?\)/,'')).join(' + ');
+    out.push({d: x.due, t: L(`تحصين النهارده: الزيارة ${x.i+1}`, `Vaccination today: visit ${x.i+1}`), b: names});
+  });
+  feedPlans().forEach(p=>{ const e = planEnd(p); if(e < today) return;
+    const pre = addDay(e, -3); if(pre >= today) out.push({d: pre, t: L('العليقة الثابتة بتخلص بعد 3 أيام','Fixed ration ends in 3 days'), b: L('اعمل عليقة جديدة أو مدّها.','Make a new ration or extend it.')});
+    out.push({d: e, t: L('العليقة الثابتة بتخلص النهارده','Fixed ration ends today'), b: L('اعمل عليقة جديدة أو مدّها.','Make a new ration or extend it.')}); });
+  computeStock().filter(r=> r.bought > 0 && r.days !== null && r.days < 120).forEach(r=>{
+    const d = addDay(today, Math.max(0, Math.floor(r.days) - 5));
+    out.push({d, t: L(`${r.sub} هيخلص بعد 5 أيام`, `${r.sub} runs out in 5 days`), b: L('اطلب علف قبل ما يخلص.','Order feed before it runs out.')}); });
+  return out.sort((a,b)=> a.d < b.d ? -1 : 1);
+}
+let remLast = '';
+function syncReminders(){
+  if(!(window.AndroidBridge && AndroidBridge.setReminders)) return;
+  try{ const j = JSON.stringify(reminderList()); if(j !== remLast){ remLast = j; AndroidBridge.setReminders(j); } }catch(e){}
+}
+function icsFile(){
+  const esc = s => String(s).replace(/[\\,;]/g, m=>'\\'+m).replace(/\n/g,'\\n');
+  const ev = reminderList().map((r,i)=>{ const d = r.d.replace(/-/g,'');
+    return ['BEGIN:VEVENT', `UID:farm-${d}-${i}@mazraati`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').slice(0,15)}Z`, `DTSTART;VALUE=DATE:${d}`, `SUMMARY:${esc(r.t)}`, `DESCRIPTION:${esc(r.b)}`,
+      'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${esc(r.t)}`,'TRIGGER:PT9H','END:VALARM','END:VEVENT'].join('\r\n'); });
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mazraati//AR','CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n');
+}
+function remindersCard(){
+  const list = reminderList(), android = !!(window.AndroidBridge && AndroidBridge.setReminders);
+  const rows = list.slice(0,5).map(r=>`<div class="fl-r"><span>${r.d}</span><span class="muted">${r.t}</span></div>`).join('') || `<div class="muted">${L('مفيش مواعيد جاية','No upcoming dates')}</div>`;
+  return `<div class="card hc rem-card"><div class="hc-h"><h3>${L('تنبيهات على الموبايل','Phone reminders')}</h3></div>
+    <p class="muted" style="margin:0 0 10px">${android ? L('شغالة ✓ الموبايل هيبعتلك تنبيه الساعة 9 الصبح في يوم كل ميعاد، حتى لو التطبيق مقفول.','On ✓ Your phone will notify you at 9 AM on each date, even when the app is closed.')
+      : L('اضغط الزرار والمواعيد تتضاف لتقويم الموبايل بتنبيه الساعة 9 الصبح. اضغطه تاني لو المواعيد اتغيرت.','Tap to add the dates to your phone calendar with a 9 AM alert. Tap again if dates change.')}</p>
+    <div class="fl-rec">${rows}</div>
+    ${android ? '' : `<button class="btn primary" type="button" data-ics style="margin-top:10px" ${list.length?'':'disabled'}>📅 ${L('ضيف المواعيد للتقويم','Add dates to calendar')}</button>`}
+  </div>`;
+}
+document.addEventListener('click', e=>{
+  if(!e.target.closest('[data-ics]')) return;
+  const blob = new Blob([icsFile()], {type:'text/calendar;charset=utf-8'}), url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'mazraati-reminders.ics'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=> URL.revokeObjectURL(url), 5000);
+});
+
+// ---------- اللي اتباع أو نفق: آخر القائمة ومقفولين، ومش ظاهرين في الجداول ----------
+function tuckGoneAnimals(){
+  const c = document.getElementById('content'); if(!c) return;
+  const gone = state.animals.filter(a=> !isActiveAnimal(a));
+  if(!gone.length) return;
+  const goneIds = new Set(gone.map(a=>a.id));
+  if(activeTab==='animals' && !selectedAnimalId && !c.querySelector('.gone-fold')){
+    const cards = [...c.querySelectorAll('.animal-card[data-view-animal]')].filter(k=> goneIds.has(k.dataset.viewAnimal));
+    if(cards.length){
+      const d = document.createElement('details'); d.className = 'fold card hc gone-fold';
+      d.innerHTML = `<summary><span><b>${L(`اتباع أو نفق (${cards.length})`, `Sold or dead (${cards.length})`)}</b><small>${L('للرجوع ليهم بس، مش داخلين في أي حساب','For reference only, not in any calculation')}</small></span><i class="chev"></i></summary><div class="fold-b"></div>`;
+      const host = cards[0].closest('.card') || c; host.after(d);
+      cards.forEach(k=> d.querySelector('.fold-b').appendChild(k));
+    }
+  }
+  if(['performance','feeding','home'].includes(activeTab)){
+    const activeTags = new Set(state.animals.filter(isActiveAnimal).map(a=> String(a.tagNumber).trim()));
+    const goneTags = new Set(gone.map(a=> String(a.tagNumber).trim()).filter(t=> !activeTags.has(t)));
+    c.querySelectorAll('table tbody tr').forEach(tr=>{ const td = tr.querySelector('td'); if(td && goneTags.has(td.textContent.trim())) tr.remove(); });
+  }
+}
 
 loadAll();
 </script>
