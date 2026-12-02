@@ -6584,18 +6584,21 @@ function feedPlanHtml(){
   const today = localToday(), items = fedItems(), plans = feedPlans().filter(p=> planEnd(p) >= today);
   if(!items.length) return '';
   const open = (uiPrefs.homeOpen||{}).plan || !plans.length && false;
-  const cur = planOn(today);
+  const cur = planOn(today), ed = plans.find(p=> p.id === uiPrefs.fpEdit) || null;
+  const pv = k => ed && ed.perHead[k] !== undefined ? ed.perHead[k] : '';
   return `<details class="fold card hc fp-card" data-fp-fold ${open?'open':''}>
     <summary><span><b>${L('عليقة ثابتة','Fixed ration')}</b><small>${cur ? L(`شغالة لحد ${planEnd(cur)} · فاضل ${dBetween(today, planEnd(cur))+1} يوم`, `Active until ${planEnd(cur)} · ${dBetween(today, planEnd(cur))+1} days left`) : L('كجم للرأس في اليوم لمدة كام يوم — بتتخصم لوحدها','kg per head per day for N days — deducted automatically')}</small></span><i class="chev"></i></summary>
     <div class="fold-b">
       ${plans.map(p=>`<div class="fl-r"><span>${p.start} → ${planEnd(p)}</span><span class="muted">${Object.keys(p.perHead).filter(k=>p.perHead[k]!=='').map(k=>`${k} ${fmt(parseFloat(p.perHead[k])||0,1)} ${L('كجم/رأس','kg/head')}`).join(' · ')}</span>
+        <button class="btn secondary small" type="button" data-fp-edit="${p.id}">${L('تعديل','Edit')}</button>
         <button class="btn secondary small" type="button" data-fp-del="${p.id}" title="${L('حذف','Delete')}">✕</button></div>`).join('')}
+      ${ed ? `<div class="muted" style="margin-top:10px"><b>${L('بتعدّل العليقة اللي بتبدأ','Editing the ration starting')} ${ed.start}</b></div>` : ''}
       <div class="form-grid" style="margin-top:10px">
-        <div><label>${L('من يوم','From')}</label><input type="date" data-fp-start value="${today}"></div>
-        <div><label>${L('لمدة (يوم)','For (days)')}</label><input type="number" min="1" data-fp-days value="70"></div>
-        ${items.map(s=>`<div><label>${s} (${L('كجم للرأس','kg per head')})</label><input type="number" min="0" step="any" data-fp-sub="${edAttr(s)}" placeholder="${L('فاضي = حسب البرنامج','empty = program')}"></div>`).join('')}
+        <div><label>${L('من يوم','From')}</label><input type="date" data-fp-start value="${ed ? ed.start : today}"></div>
+        <div><label>${L('لمدة (يوم)','For (days)')}</label><input type="number" min="1" data-fp-days value="${ed ? ed.days : 70}"></div>
+        ${items.map(s=>`<div><label>${s} (${L('كجم للرأس','kg per head')})</label><input type="number" min="0" step="any" data-fp-sub="${edAttr(s)}" value="${pv(s)}" placeholder="${L('فاضي = حسب البرنامج','empty = program')}"></div>`).join('')}
       </div>
-      <button class="btn primary" type="button" data-fp-save style="margin-top:10px">${L('حفظ العليقة','Save ration')}</button>
+      <div class="vx-act" style="margin-top:10px"><button class="btn primary" type="button" data-fp-save>${ed ? L('حفظ التعديل','Save changes') : L('حفظ العليقة','Save ration')}</button>${ed ? `<button class="btn secondary" type="button" data-fp-cancel>${L('إلغاء','Cancel')}</button>` : ''}</div>
     </div></details>`;
 }
 document.addEventListener('toggle', e=>{ if(e.target.matches && e.target.matches('[data-fp-fold]')){ uiPrefs.homeOpen = Object.assign({}, uiPrefs.homeOpen, {plan: e.target.open}); saveUiPrefs(); } }, true);
@@ -6604,9 +6607,14 @@ document.addEventListener('click', async e=>{
     const box = e.target.closest('.fp-card'), start = box.querySelector('[data-fp-start]').value || localToday(), days = parseInt(box.querySelector('[data-fp-days]').value) || 0, perHead = {};
     box.querySelectorAll('[data-fp-sub]').forEach(i=>{ if(i.value !== '' && parseFloat(i.value) >= 0) perHead[i.dataset.fpSub] = parseFloat(i.value); });
     if(!days || !Object.keys(perHead).length){ showToast(L('اكتب المدة وكمية صنف واحد على الأقل','Enter the days and at least one item')); return; }
-    state.config.feedPlans = [...feedPlans(), {id: uid(), start, days, perHead}];
+    const eid = uiPrefs.fpEdit && feedPlans().some(p=>p.id===uiPrefs.fpEdit) ? uiPrefs.fpEdit : null;
+    state.config.feedPlans = eid ? feedPlans().map(p=> p.id===eid ? Object.assign({}, p, {start, days, perHead}) : p) : [...feedPlans(), {id: uid(), start, days, perHead}];
+    uiPrefs.fpEdit = null; saveUiPrefs();
     await persist('config'); showToast(L('اتحفظت العليقة','Ration saved')); render(); return;
   }
+  const ed = e.target.closest('[data-fp-edit]');
+  if(ed){ uiPrefs.fpEdit = ed.dataset.fpEdit; saveUiPrefs(); render(); return; }
+  if(e.target.closest('[data-fp-cancel]')){ uiPrefs.fpEdit = null; saveUiPrefs(); render(); return; }
   const d = e.target.closest('[data-fp-del]');
   if(d){ state.config.feedPlans = feedPlans().filter(p=> p.id !== d.dataset.fpDel); await persist('config'); render(); }
 });
