@@ -6337,7 +6337,8 @@ function computeStock(){
       const planStarts = feedPlans().filter(p=> planEnd(p) >= start && p.perHead[s] !== undefined).map(p=> p.start < start ? start : p.start);
       const firstAct = [logDays.find(d=> d >= start), ...planStarts].filter(Boolean).sort()[0];
       const preEnd = firstAct && firstAct < today ? firstAct : (firstAct || today);
-      if(!f && manual > 0){ used = manual; how = 'manual'; }
+      const man = ex.filter(e=> !firstAct || !e.date || e.date < firstAct).reduce((t,e)=> t + consumedQty(e), 0);
+      if(!f && man > 0){ used = man; how = 'manual'; }
       else { used = estBetween(start, preEnd); how = f ? 'fix' : 'est'; }
       if(firstAct){
         for(let d = firstAct; d <= today; d = addDay(d, 1)){
@@ -6349,7 +6350,7 @@ function computeStock(){
       }
     }
     const left = Math.max(0, Math.min(base + added, base + added - used));
-    return {sub:s, bought, cost, used: Math.max(0, bought - left), left, daily, dailyNow: (()=>{ const pk = planKg(today, s); return pk !== null ? pk : daily; })(), days: (()=>{ const pk = planKg(today, s), dn = pk !== null ? pk : daily; return dn>0 ? left/dn : null; })(), how, fixDate: f && f.date,
+    return {sub:s, bought, cost, used: Math.max(0, bought - left), eaten: Math.max(0, bought - (base + added) + used), short: Math.max(0, used - (base + added)), left, daily, dailyNow: (()=>{ const pk = planKg(today, s); return pk !== null ? pk : daily; })(), days: (()=>{ const pk = planKg(today, s), dn = pk !== null ? pk : daily; return dn>0 ? left/dn : null; })(), how, fixDate: f && f.date,
       kgPrice: bought>0 ? cost/bought : null};
   });
 }
@@ -6417,7 +6418,7 @@ function renderInventory(){
     <h3 style="margin:14px 0 8px">التفاصيل</h3>
     <div class="table-scroll"><table>
       <thead><tr><th>الصنف</th><th>المشترى (كجم)</th><th>المستهلك (كجم)</th><th>المتبقي (كجم)</th><th>الاحتياج/يوم</th><th>يكفي</th><th>التكلفة</th></tr></thead>
-      <tbody>${rows.map(r=>`<tr><td><b>${r.sub}</b></td><td>${fmt(r.bought,0)}</td><td>${fmt(r.used,0)}</td><td><b>${fmt(r.left,0)}</b></td><td>${r.daily?fmt(r.daily,1):'-'}</td>
+      <tbody>${rows.map(r=>`<tr><td><b>${r.sub}</b></td><td>${fmt(r.bought,0)}</td><td>${fmt(r.used,0)}</td><td><b>${fmt(r.left,0)}</b>${r.short > 0.5 ? `<br><small class="muted">${L(`اتأكل ${fmt(r.short,0)} كجم لسه ما اتسجلوش في المشتريات`, `${fmt(r.short,0)} kg eaten, purchase not entered yet`)}</small>` : ''}</td><td>${r.daily?fmt(r.daily,1):'-'}</td>
         <td class="inv-days ${r.bought>0?cls(r.days):''}">${r.bought<=0 ? 'مش متسجل' : (r.days===null ? '-' : fmt(r.days,0)+' يوم')}</td><td>${fmt(r.cost,0)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">مفيش مصاريف علف متسجلة</td></tr>'}</tbody>
     </table></div>
     <div class="ses-bar" style="margin-top:12px"><button class="btn secondary" type="button" data-tab="expenses">تسجيل شراء أو استهلاك علف</button></div>
@@ -6673,9 +6674,9 @@ function herdKpis(){
   cyc.forEach(a=>{ const lw = latestWeightOf(a), pw = parseFloat(a.purchaseWeight)||0; if(lw && pw){ gain += Math.max(0, lw.weight - pw); weighed++; } });
   const stock = computeStock();
   // تحويل العلف = العلف المركز اللي اتأكل فعلاً بس (مش التبن والدريس، ومش المشترى كله)
-  const feedKg = share * stock.filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.used, 0);
-  const allKg = share * stock.reduce((t,r)=> t + r.used, 0);
-  const feedCost = share * stock.reduce((t,r)=> t + r.used * (r.kgPrice || 0), 0);
+  const feedKg = share * stock.filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.eaten, 0);
+  const allKg = share * stock.reduce((t,r)=> t + r.eaten, 0);
+  const feedCost = share * stock.reduce((t,r)=> t + r.eaten * (r.kgPrice || 0), 0);
   const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
   const other = share * (state.expenses.filter(e=> e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0) + stock.filter(r=> !r.bought && r.cost > 0).reduce((t,r)=> t + r.cost, 0));
   const rates = computePerformance().filter(x=> isActiveAnimal(x.animal) && x.rate > 0).map(x=>x.rate);
@@ -6767,7 +6768,7 @@ function tuckGoneAnimals(){
 // ---------- كارت تغذية النهارده في الرئيسية ----------
 function feedTodayVals(date){
   const need = herdDailyNeed(), log = feedLog(), st = computeStock();
-  const items = fedItems().filter(s=> (log[date] && log[date][s] !== undefined) || planKg(date, s) !== null || ((st.find(r=>r.sub===s)||{}).left || 0) > 0);
+  const items = fedItems();
   const prev = Object.keys(log).filter(d=> d < date).sort().pop();
   const val = s => { if(log[date] && log[date][s] !== undefined) return log[date][s];
     const pk = planKg(date, s); if(pk !== null) return Math.round(pk*10)/10;
@@ -6817,7 +6818,7 @@ function homeMiniKpis(){
 }
 
 // العلف المركز اللي اتأكل فعلاً (من التغذية المسجلة / العليقة الثابتة / البرنامج) — مش اللي اتشترى
-function concEatenKg(){ try{ return computeStock().filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.used, 0); }catch(e){ return 0; } }
+function concEatenKg(){ try{ return computeStock().filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.eaten, 0); }catch(e){ return 0; } }
 { const _cfs = computeFeedStats;
   computeFeedStats = function(){ const o = _cfs(); const k = (()=>{ try{ return herdKpis(); }catch(e){ return null; } })();
     o.totalFeedKg = concEatenKg(); o.fcr = k ? k.fcr : (o.totalGainKg > 0 && o.totalFeedKg > 0 ? o.totalFeedKg / o.totalGainKg : null); return o; }; }
