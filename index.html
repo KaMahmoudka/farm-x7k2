@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
 <meta name="robots" content="noindex, nofollow">
+<meta charset="UTF-8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 
@@ -1191,6 +1191,8 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .sec-t{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;margin:0;font-weight:600}
 .sb{margin:4px 0;padding-inline-start:18px;line-height:1.8}
 .home-more{margin-top:14px}.home-more .fold-b{padding-top:6px}
+
+.pc-split{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pc-custom{display:flex;align-items:center;gap:8px;margin:0;font-weight:700}.pc-custom input{width:80px}.pc-net td{color:var(--ink-soft);font-size:13px}
 
 </style>
 </head>
@@ -5980,7 +5982,7 @@ const TIPS = {
   health: ['التحصين بيتسجل للقطيع كله بضغطة "تم للقطيع كله".', 'Vaccinations are recorded for the whole herd with one tap.'],
   inventory: ['سجّل الكمية المشتراة في مصروف العلف عشان المخزون يتحسب.', 'Enter the bought quantity on feed expenses to track stock.'],
   money: ['اضغط على أي بند في توزيع المصاريف عشان تشوف تفاصيله.', 'Tap any expense category to see its details.'],
-  partner: ['اختار مين دفع إيه ونسبة الربح، والحساب بيطلع لوحده من بياناتك.', 'Choose who paid what and the profit split; the numbers come from your data.'],
+  partner: ['غيّر أي رقم والنتيجة بتتحسب على طول. دي حاسبة افتراضية مش من بياناتك.', 'Change any number and the result updates. This is a what-if calculator, not your data.'],
   feasibility: ['دي خطة الدورة. الكارت اللي فوق بيقارن الخطة بالفعلي لحد النهاردة.', 'This is the cycle plan. The card on top compares it with actuals to date.'],
 };
 function addFirstTip(){
@@ -6032,47 +6034,75 @@ function renderPlanVsActual(){
   </div>`;
 }
 
-// ---------- حساب المشاركة (شريك بالمال وشريك بالرعاية) ----------
-function partnerCfg(){ return Object.assign({feed:'money', other:'money', share:50, saleOverride:''}, state.config.partner || {}); }
-function renderPartner(){
-  const c = partnerCfg(), fin = computeFinancials(), sc = computeHerdSellTodayScenario();
-  const feed = fin.totalFeed, other = Math.max(0, fin.totalExpenses - fin.totalFeed), buy = fin.totalPurchase;
+// ---------- حساب المشاركة: حاسبة مستقلة (مش من بيانات المزرعة) ----------
+const PC_DEF = {n:10, buy:60000, sell:95000, feed:20000, care:3000, payBuy:'money', payFeed:'money', payCare:'care', split:'50', custom:50};
+function pcCfg(){ return Object.assign({}, PC_DEF, state.config.partnerCalc || {}); }
+function pcMoneyShare(c){ return c.split==='50' ? 0.5 : c.split==='m23' ? 2/3 : c.split==='m13' ? 1/3 : Math.min(100, Math.max(0, parseFloat(c.custom)||0))/100; }
+function pcResult(c){
+  const n = parseFloat(c.n)||0, num = k => (parseFloat(c[k])||0) * n;
+  const buy = num('buy'), feed = num('feed'), care = num('care'), sale = num('sell');
   const part = k => c[k]==='money' ? 1 : c[k]==='care' ? 0 : 0.5;
-  const capM = buy + feed*part('feed') + other*part('other');
-  const capC = feed*(1-part('feed')) + other*(1-part('other'));
-  const herdVal = sc.projectedValue || 0;
-  const revenue = c.saleOverride!=='' && parseFloat(c.saleOverride)>0 ? parseFloat(c.saleOverride) : fin.totalSales + herdVal;
-  const profit = revenue - capM - capC, sp = (parseFloat(c.share)||0)/100, tot = capM + capC;
-  const s = profit >= 0 ? sp : (tot>0 ? capM/tot : 1);
-  const getM = capM + profit*s, getC = capC + profit*(1-s);
-  const opt = (k) => [['money',L('صاحب المال','Money partner')],['care',L('صاحب الرعاية','Care partner')],['half',L('مناصفة','Half each')]]
-    .map(([v,l])=>`<option value="${v}" ${c[k]===v?'selected':''}>${l}</option>`).join('');
-  const row = (l, a, b) => `<tr><td>${l}</td><td>${money0(a)}</td><td>${money0(b)}</td></tr>`;
-  return `<div class="card hc"><div class="hc-h"><h3>${L('حساب المشاركة','Partnership')}</h3><span class="muted">${L('شريك بالمال وشريك بالرعاية','Money partner & care partner')}</span></div>
-    <div class="form-grid" id="partnerForm">
-      <div><label>${L('العلف على مين','Who pays feed')}</label><select data-pc="feed">${opt('feed')}</select></div>
-      <div><label>${L('باقي المصاريف على مين','Who pays other expenses')}</label><select data-pc="other">${opt('other')}</select></div>
-      <div><label>${L('نسبة صاحب المال من الربح %','Money partner profit share %')}</label><input data-pc="share" type="number" min="0" max="100" value="${c.share}"></div>
-      <div><label>${L('قيمة البيع (فاضي = المبيعات + قيمة القطيع بسعر السوق)','Sale value (empty = sales + herd value at market price)')}</label><input data-pc="saleOverride" type="number" step="any" value="${c.saleOverride}" placeholder="${money0(fin.totalSales + herdVal)}"></div>
-    </div>
-    <p class="muted">${L('شراء العجول دايمًا على صاحب المال.','Calf purchase is always paid by the money partner.')}${!herdVal && !c.saleOverride ? ' '+L('سجّل سعر السوق في الرئيسية عشان قيمة القطيع تتحسب.','Enter the market price on Home so the herd value counts.') : ''}</p>
-    <div class="kpi-row k3">
-      ${kpi(L('قيمة البيع','Sale value'), money0(revenue))}
-      ${kpi(L('إجمالي التكلفة','Total cost'), money0(capM+capC))}
-      ${kpi(profit>=0 ? L('الربح','Profit') : L('الخسارة','Loss'), money0(Math.abs(profit)), profit>=0?'good':'bad')}
+  const paidM = buy*part('payBuy') + feed*part('payFeed') + care*part('payCare');
+  const paidC = buy + feed + care - paidM;
+  const profit = sale - paidM - paidC, tot = paidM + paidC;
+  const s = profit >= 0 ? pcMoneyShare(c) : (tot>0 ? paidM/tot : 1);
+  return {n, buy, feed, care, sale, paidM, paidC, profit, s, getM: paidM + profit*s, getC: paidC + profit*(1-s)};
+}
+function pcResultsHtml(c){
+  const r = pcResult(c), row = (l,a,b,cls) => `<tr class="${cls||''}"><td>${l}</td><td>${money0(a)}</td><td>${money0(b)}</td></tr>`;
+  const per = v => r.n>0 ? ` <small class="muted">(${money0(v/r.n)} ${L('للرأس','/head')})</small>` : '';
+  return `<div class="kpi-row k3">
+      ${kpi(L('البيع','Sale'), money0(r.sale))}
+      ${kpi(L('التكلفة','Cost'), money0(r.paidM + r.paidC))}
+      ${kpi(r.profit>=0 ? L('الربح','Profit') : L('الخسارة','Loss'), money0(Math.abs(r.profit)), r.profit>=0?'good':'bad')}
     </div>
     <div class="table-scroll"><table class="v2t"><thead><tr><th></th><th>${L('صاحب المال','Money partner')}</th><th>${L('صاحب الرعاية','Care partner')}</th></tr></thead><tbody>
-      ${row(L('دفع','Paid'), capM, capC)}
-      ${row(L(`نصيبه من ${profit>=0?'الربح':'الخسارة'}`, `Share of ${profit>=0?'profit':'loss'}`), profit*s, profit*(1-s))}
-      <tr class="vx-tot"><td>${L('يستلم في الآخر','Gets in the end')}</td><td>${money0(getM)}</td><td>${money0(getC)}</td></tr>
+      ${row(L('دفع','Paid'), r.paidM, r.paidC)}
+      ${row(L(`نصيبه من ${r.profit>=0?'الربح':'الخسارة'}`, `Share of ${r.profit>=0?'profit':'loss'}`), r.profit*r.s, r.profit*(1-r.s))}
+      <tr class="vx-tot"><td>${L('ياخد في الآخر','Takes in the end')}</td><td>${money0(r.getM)}${per(r.getM)}</td><td>${money0(r.getC)}${per(r.getC)}</td></tr>
+      ${row(L('صافي مكسبه','Net gain'), r.getM - r.paidM, r.getC - r.paidC, 'pc-net')}
     </tbody></table></div>
-    <p class="muted">${L('الربح بيتقسم بالنسبة اللي فوق. الخسارة بتتقسم على قد اللي كل واحد دفعه، وصاحب الرعاية بيخسر مجهوده بس لو ما دفعش فلوس.','Profit is split by the share above. A loss is split by what each partner paid, so a care partner who paid nothing loses only the effort.')}</p>
+    <p class="muted">${r.profit>=0 ? L(`الربح بيتقسم ${Math.round(r.s*100)}% لصاحب المال و${Math.round((1-r.s)*100)}% لصاحب الرعاية.`, `Profit split: ${Math.round(r.s*100)}% money partner, ${Math.round((1-r.s)*100)}% care partner.`)
+      : L('في الخسارة: كل واحد بيخسر على قد اللي دفعه، وصاحب الرعاية لو ما دفعش فلوس بيخسر مجهوده بس.', 'On a loss, each partner loses in proportion to what he paid; a care partner who paid nothing loses only the effort.')}</p>`;
+}
+function renderPartner(){
+  const c = pcCfg();
+  const who = k => [['money',L('صاحب المال','Money partner')],['care',L('صاحب الرعاية','Care partner')],['half',L('مناصفة','Half each')]]
+    .map(([v,l])=>`<option value="${v}" ${c[k]===v?'selected':''}>${l}</option>`).join('');
+  const num = (k, l) => `<div><label>${l}</label><input data-pcc="${k}" type="number" step="any" min="0" value="${c[k]}"></div>`;
+  const splits = [['50',L('نص ونص','50 / 50')],['m23',L('ثلثين لصاحب المال','2/3 money partner')],['m13',L('ثلث لصاحب المال','1/3 money partner')],['custom',L('نسبة تانية','Custom')]];
+  return `<div class="card hc"><div class="hc-h"><h3>${L('حاسبة المشاركة','Partnership calculator')}</h3><span class="muted">${L('مثال افتراضي، مش من بيانات مزرعتك','A what-if example, not from your farm data')}</span></div>
+    <div class="form-grid">
+      ${num('n', L('عدد الرؤوس','Number of head'))}
+      ${num('buy', L('سعر شراء الرأس','Purchase price per head'))}
+      ${num('feed', L('علف الرأس طول الدورة','Feed per head for the cycle'))}
+      ${num('care', L('رعاية الرأس (بيطري وعمالة وغيره)','Care per head (vet, labor, other)'))}
+      ${num('sell', L('سعر بيع الرأس المتوقع','Expected sale price per head'))}
+    </div>
+    <h3 style="margin:14px 0 8px">${L('مين يدفع إيه','Who pays what')}</h3>
+    <div class="form-grid">
+      <div><label>${L('الشراء','Purchase')}</label><select data-pcc="payBuy">${who('payBuy')}</select></div>
+      <div><label>${L('العلف','Feed')}</label><select data-pcc="payFeed">${who('payFeed')}</select></div>
+      <div><label>${L('الرعاية','Care')}</label><select data-pcc="payCare">${who('payCare')}</select></div>
+    </div>
+    <h3 style="margin:14px 0 8px">${L('تقسيم الربح','Profit split')}</h3>
+    <div class="pc-split">${splits.map(([v,l])=>`<label class="sec-t"><input type="radio" name="pcsplit" data-pcc="split" value="${v}" ${c.split===v?'checked':''}> ${l}</label>`).join('')}
+      <label class="pc-custom" ${c.split==='custom'?'':'hidden'}>${L('صاحب المال %','Money partner %')} <input data-pcc="custom" type="number" min="0" max="100" value="${c.custom}"></label></div>
+    <div id="pcOut" style="margin-top:14px">${pcResultsHtml(c)}</div>
+    <div class="vx-act"><button class="btn secondary small" type="button" data-pc-reset>${L('رجّع المثال','Reset example')}</button></div>
   </div>`;
 }
-document.addEventListener('change', async e=>{
-  const el = e.target.closest && e.target.closest('[data-pc]'); if(!el) return;
-  state.config.partner = Object.assign(partnerCfg(), {[el.dataset.pc]: el.value}); await persist('config'); render();
+let pcSaveT = null;
+document.addEventListener('input', e=>{
+  const el = e.target.closest && e.target.closest('[data-pcc]'); if(!el) return;
+  const c = pcCfg(); c[el.dataset.pcc] = el.value; state.config.partnerCalc = c;
+  const cu = document.querySelector('.pc-custom'); if(cu) cu.hidden = c.split !== 'custom';
+  const out = document.getElementById('pcOut'); if(out) out.innerHTML = pcResultsHtml(c);
+  clearTimeout(pcSaveT); pcSaveT = setTimeout(()=> persist('config'), 400);
 });
+document.addEventListener('change', e=>{ if(e.target.closest && e.target.closest('select[data-pcc],input[type=radio][data-pcc]')) e.target.dispatchEvent(new Event('input', {bubbles:true})); });
+document.addEventListener('click', async e=>{ if(!e.target.closest('[data-pc-reset]')) return; delete state.config.partnerCalc; await persist('config'); render(); });
+
 
 // ---------- نشرة الأوبئة والتحصينات الموسمية (مصر) ----------
 const SEASONS = [
