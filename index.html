@@ -1205,6 +1205,7 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .vx-all{margin-top:10px}
 .feed-more .fold-b > .card{box-shadow:none;border:0;padding:0;margin:0 0 16px;background:transparent}
 .stock-f{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
+.mo-sp{display:grid;gap:8px;margin-bottom:14px}.mo-r{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.mo-r span{color:var(--ink-soft)}.csv3{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid rgba(127,127,127,.2)}
 
 </style>
 </head>
@@ -3087,6 +3088,7 @@ function render(){
   markWeighedAnimals();
   addAnimalThumbs();
   slimScreens();
+  extraScreens();
   if(!window._firstEnter){ window._firstEnter = true; flashEnter(); }
 }
 
@@ -6432,6 +6434,42 @@ function feasPage(){
   return `<div class="seg-sw">${b('herd', L('القطيع الحالي','Current herd'))}${b('feas', L('دراسة الجدوى','Feasibility'))}${b('partner', L('حساب المشاركة','Partnership'))}</div>`
     + (v==='partner' ? renderPartner() : v==='herd' ? renderHerdStudy() : renderPlanVsActual() + renderFeasibility());
 }
+
+// ---------- التقارير مقفولة، والتصدير في النسخ الاحتياطي، والشهر في الحسابات ----------
+if(!uiPrefs.noReports){ uiPrefs.noReports = 1; uiPrefs.hideTabs = Object.assign({}, uiPrefs.hideTabs, {reports:true}); saveUiPrefs(); applyHiddenTabs(); }
+function reportsMoreFold(){ return ''; }
+function monthSpend(ym){
+  const inM = d => d && String(d).slice(0,7) === ym;
+  const feed = state.expenses.filter(e=> e.category==='علف' && inM(e.date)).reduce((t,e)=> t+(parseFloat(e.amount)||0), 0);
+  const other = state.expenses.filter(e=> e.category!=='علف' && inM(e.date)).reduce((t,e)=> t+(parseFloat(e.amount)||0), 0);
+  const buy = state.animals.filter(a=> inM(a.purchaseDate)).reduce((t,a)=> t+(parseFloat(a.purchasePrice)||0), 0);
+  const sold = (state.sales||[]).filter(s=> inM(s.date || s.saleDate)).reduce((t,s)=> t+(parseFloat(s.salePrice)||0), 0);
+  return {feed, other, buy, sold, all: feed + other + buy};
+}
+function extraScreens(){
+  const c = document.getElementById('content'); if(!c) return;
+  if(activeTab==='money' && !c.querySelector('.mo-sp')){
+    const now = new Date(), ym = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+    const prev = new Date(now.getFullYear(), now.getMonth()-1, 1);
+    const line = (l, m) => `<div class="mo-r"><b>${l}</b><span>${L('صرفت','Spent')} <b>${money0(m.all)}</b>${m.feed?` · ${L('علف','feed')} ${money0(m.feed)}`:''}${m.buy?` · ${L('شراء','purchase')} ${money0(m.buy)}`:''}${m.sold?` · ${L('بعت','sold')} ${money0(m.sold)}`:''}</span></div>`;
+    const d = document.createElement('div'); d.className = 'card hc mo-sp';
+    d.innerHTML = line(L('الشهر ده','This month'), monthSpend(ym(now))) + line(L('الشهر اللي فات','Last month'), monthSpend(ym(prev)));
+    const tip = c.querySelector('.tip1'); tip ? tip.after(d) : c.prepend(d);
+  }
+  if(activeTab==='guide' && !c.querySelector('.csv3')){
+    const b = document.getElementById('exportBackupBtn'); if(!b) return;
+    const d = document.createElement('div'); d.className = 'csv3';
+    d.innerHTML = `<b>${L('تصدير Excel','Export to Excel')}</b>` + [['animals',L('الحيوانات','Animals')],['expenses',L('المصاريف','Expenses')],['sales',L('المبيعات','Sales')]]
+      .map(([k,l])=>`<button class="btn secondary small" type="button" data-csv3="${k}">${l}</button>`).join('');
+    b.closest('.card').appendChild(d);
+  }
+}
+document.addEventListener('click', e=>{
+  const b = e.target.closest('[data-csv3]'); if(!b) return;
+  const r = REPORTS.find(x=>x.id===b.dataset.csv3), rows = reportRows(b.dataset.csv3);
+  if(!rows.length){ showToast(L('مفيش بيانات','No data')); return; }
+  saveTextFile(`${r.label}-${localToday()}.csv`, '\ufeff' + toCsv(rows), 'text/csv;charset=utf-8');
+});
 
 loadAll();
 </script>
