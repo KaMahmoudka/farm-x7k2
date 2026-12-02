@@ -1,4 +1,4 @@
-const CACHE = 'farm-v1795997682710';
+const CACHE = 'farm-v1796245934647';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

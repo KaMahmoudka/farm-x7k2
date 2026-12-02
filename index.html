@@ -1174,6 +1174,18 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .an-th{float:inline-start;width:52px;height:52px;border-radius:10px;overflow:hidden;padding:0;border:0;margin-inline-end:10px;cursor:zoom-in}
 .an-th img{width:100%;height:100%;object-fit:cover;display:block}
 
+/* توزيع المصاريف: مبلغ كل بند */
+.cat-list{margin-top:12px;border-top:1px solid var(--line)}
+.cat-r{border-bottom:1px solid var(--line)}
+.cat-r>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:9px 2px;cursor:pointer}
+.cat-r>summary::-webkit-details-marker{display:none}
+.cat-r>summary span{flex:1;display:flex;flex-direction:column;font-weight:700}
+.cat-r small{color:var(--ink-soft);font-weight:500}
+.cat-sub{padding:0 12px 10px}
+.cat-sub div{display:flex;justify-content:space-between;padding:4px 0;font-size:13px;color:var(--ink-soft)}
+.cat-sub b{color:var(--ink)}
+.cat-tot{display:flex;justify-content:space-between;padding:10px 2px;font-weight:800}
+
 </style>
 </head>
 <body>
@@ -5268,6 +5280,20 @@ function renderHome(){
 }
 
 // ---------- ملخص الحسابات ----------
+// كل بند بمبلغه، ولو ضغطت عليه يفتح تفاصيله (نوع المصروف)
+function expenseCatList(totalOut){
+  const cats = {};
+  state.expenses.forEach(e=>{ const c = e.category || 'أخرى', sub = e.subType || '-', v = parseFloat(e.amount)||0;
+    const k = cats[c] = cats[c] || {v:0, n:0, subs:{}}; k.v += v; k.n++; k.subs[sub] = (k.subs[sub]||0) + v; });
+  const buy = state.animals.reduce((s,a)=> s + (parseFloat(a.purchasePrice)||0), 0);
+  const rows = Object.keys(cats).map(c=>({l:c, ...cats[c]}));
+  if(buy>0) rows.push({l:'شراء عجول', v:buy, n:state.animals.filter(a=>parseFloat(a.purchasePrice)>0).length, subs:{}});
+  rows.sort((x,y)=> y.v-x.v);
+  return `<div class="cat-list">${rows.map(r=>{ const subs = Object.keys(r.subs).filter(k=>k!=='-' || Object.keys(r.subs).length>1).sort((x,y)=>r.subs[y]-r.subs[x]);
+    return `<details class="cat-r"><summary><span>${edAttr(r.l)} <small>${r.n} ${r.l==='شراء عجول'?'رأس':'مصروف'} · ${Math.round(r.v/totalOut*100)}%</small></span><b>${money0(r.v)} ج</b>${subs.length?'<i class="chev"></i>':''}</summary>
+      ${subs.length ? `<div class="cat-sub">${subs.map(k=>`<div><span>${edAttr(k==='-'?'بدون نوع':k)}</span><b>${money0(r.subs[k])} ج</b></div>`).join('')}</div>` : ''}</details>`; }).join('')}
+    <div class="cat-tot"><span>الإجمالي</span><b>${money0(totalOut)} ج</b></div></div>`;
+}
 function renderMoney(){
   const fin = computeFinancials(), sc = computeHerdSellTodayScenario();
   const vetCat = state.expenses.filter(e=>e.category==='أدوية بيطرية').reduce((s,e)=>s+(parseFloat(e.amount)||0),0);
@@ -5288,7 +5314,8 @@ function renderMoney(){
     <div class="home-mid">
       <div class="card hc"><div class="hc-h"><h3>توزيع المصاريف</h3></div>
         ${totalOut>0 ? `<div class="dist">${parts.map(p=>`<span class="${p.c}" style="width:${(p.v/totalOut*100).toFixed(2)}%"></span>`).join('')}</div>
-        <div class="dist-l">${parts.map(p=>`<span><i class="${p.c}"></i>${p.l} ${Math.round(p.v/totalOut*100)}% <b>${money0(p.v)}</b></span>`).join('')}</div>` : '<div class="empty">مفيش مصاريف</div>'}
+        <div class="dist-l">${parts.map(p=>`<span><i class="${p.c}"></i>${p.l} ${Math.round(p.v/totalOut*100)}%</span>`).join('')}</div>
+        ${expenseCatList(totalOut)}` : '<div class="empty">مفيش مصاريف</div>'}
       </div>
       <div class="card hc"><div class="hc-h"><h3>آخر الحركات</h3></div>
         <div class="tx">${tx.slice(0,10).map(x=>`<div class="tx-r"><span>${edAttr(x.t)}<small>${x.d||''}</small></span><b class="${x.v>=0?'good':'bad'}">${x.v>=0?'+':''}${money0(x.v)}</b></div>`).join('') || '<div class="empty">مفيش حركات</div>'}</div>
