@@ -1195,6 +1195,16 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .pc-split{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pc-custom{display:flex;align-items:center;gap:8px;margin:0;font-weight:700}.pc-custom input{width:80px}.pc-net td{color:var(--ink-soft);font-size:13px}
 .pc-src{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}.pc-info{font-size:13px;line-height:1.7;margin:0 0 12px}
 
+/* v2f: تبسيط */
+.i18n-en{display:none !important}
+@media (min-width:1101px){ .home-main .kpi-row.k5{grid-template-columns:repeat(4,minmax(0,1fr))} }
+.home-main .kpi-row.k5 > .kpi:last-child{grid-column:auto}
+.seg-sw{display:flex;gap:6px;background:var(--card,rgba(127,127,127,.08));padding:4px;border-radius:12px;margin-bottom:14px;width:max-content;max-width:100%}
+.seg-sw button{border:0;background:transparent;color:inherit;font:inherit;font-weight:700;padding:8px 16px;border-radius:9px;cursor:pointer}
+.seg-sw button.on{background:var(--v2-green,#2e9d5b);color:#fff}
+.vx-all{margin-top:10px}
+.feed-more .fold-b > .card{box-shadow:none;border:0;padding:0;margin:0 0 16px;background:transparent}
+
 </style>
 </head>
 <body>
@@ -2066,7 +2076,7 @@ Object.assign(I18N_EN, {
   "إجمالي المصاريف (مع الشراء)":"Total spent (incl. purchase)","إجمالي المبيعات":"Total sales","قيمة القطيع الحالية":"Current herd value","سجّل سعر السوق":"Enter market price","صافي متوقع":"Expected net","توزيع المصاريف":"Expense breakdown","آخر الحركات":"Recent transactions","مفيش حركات":"No transactions","مفيش مصاريف":"No expenses",
   "شراء عجول":"Calf purchase","علف":"Feed","بيطري":"Vet","أخرى":"Other","شراء عجول {0}%":"Calf purchase {0}%","علف {0}%":"Feed {0}%","بيطري {0}%":"Vet {0}%","أخرى {0}%":"Other {0}%","{0} ج":"{0} EGP","الإجمالي":"Total","{0} مصروف · {1}%":"{0} expenses · {1}%","{0} رأس · {1}%":"{0} head · {1}%","بدون نوع":"No type","بيع رأس {0}":"Sale of {0}","شراء رأس {0}":"Purchase of {0}",
   // inventory
-  "المخزون الحالي":"Current stock","الكمية المشتراة (كجم)":"Bought quantity (kg)","للمخزون — كام كجم اشتريت":"For stock — kg bought","مشترى":"Bought","مستهلك":"Used","المشترى والمستهلك من مصاريف العلف. الاحتياج اليومي محسوب من برنامج التغذية حسب آخر وزن لكل حيوان نشط.":"Bought and used come from feed expenses. Daily need comes from the feeding program using each active animal's last weight.","سجّل شراء علف من المصاريف":"Record feed purchases in Expenses","تغذية اليوم (للقطيع النشط)":"Today's feeding (active herd)","التفاصيل":"Details","الصنف":"Item","المشترى (كجم)":"Bought (kg)","المستهلك (كجم)":"Used (kg)","المتبقي (كجم)":"Left (kg)","الاحتياج/يوم":"Need/day","يكفي":"Lasts","التكلفة":"Cost","تسجيل شراء أو استهلاك علف":"Record feed purchase or use",
+  "المخزون الحالي":"Current stock","الكمية المشتراة (كجم)":"Bought quantity (kg)","للمخزون — كام كجم اشتريت":"For stock — kg bought","مشترى":"Bought","مستهلك":"Used","محسوب من مصاريف العلف وآخر وزن للقطيع.":"From feed expenses and the herd's last weights.","سجّل شراء علف من المصاريف":"Record feed purchases in Expenses","تغذية اليوم (للقطيع النشط)":"Today's feeding (active herd)","التفاصيل":"Details","الصنف":"Item","المشترى (كجم)":"Bought (kg)","المستهلك (كجم)":"Used (kg)","المتبقي (كجم)":"Left (kg)","الاحتياج/يوم":"Need/day","يكفي":"Lasts","التكلفة":"Cost","تسجيل شراء أو استهلاك علف":"Record feed purchase or use",
   // reports
   "اضغط على أي تقرير عشان يفتح":"Tap a report to open it","ملخص شهري":"Monthly summary","المصروف والمبيعات وعدد الوزنات كل شهر":"Spending, sales and weighings per month","الشهر":"Month","شراء حيوانات":"Animal purchases","مصاريف أخرى":"Other expenses","مبيعات":"Sales","عدد الوزنات":"Weighings","الحيوانات مع الأداء":"Animals with performance","{0} حيوان":"{0} animals","مفيش بيانات":"No data","ترتيب الحيوانات حسب الزيادة اليومية":"Animals ranked by daily gain","من الأعلى للأقل":"Highest first","{0} وزنة":"{0} weighings","الفئة":"Class","{0} عملية بيع":"{0} sales","{0} سجل":"{0} records","{0} مصروف":"{0} expenses","سجل الأوزان":"Weight log","السجل الصحي":"Health record","المصاريف":"Expenses","المبيعات":"Sales",
   // session / weights
@@ -2083,6 +2093,8 @@ Object.assign(I18N_EN, {
   "اتحفظ البرنامج":"Program saved","اتحذف":"Deleted","اتسجل":"Saved","ترجع للجدول الأصلي وتلغي تعديلاتك على الجرعات؟":"Restore the original schedule and discard your dose changes?","رجّع":"Restore","علّمها تم":"Mark done",
   "هيتسجل {0} زيارة متأخرة إنها اتعملت في مواعيدها. تكمل؟":"{0} overdue visits will be recorded as done on their due dates. Continue?",
   "تمت الزيارة {0} للقطيع":"Visit {0} done for the herd","تم تحديث سعر السوق":"Market price updated","مفيش تحصينات مستحقة الأيام دي ✓":"No vaccinations due ✓",
+  "الأيام":"Days","الزيادة الكلية":"Total gain","التقييم":"Rating","المشترى كجم":"Bought kg","المستهلك كجم":"Used kg","⚠️ قرّب يخلص (أقل من أسبوع): {0}":"⚠️ Running low (under a week): {0}","دراسة الجدوى":"Feasibility","حساب المشاركة":"Partnership",
+  "آخر تحديث: {0}{1}{2}":"Last updated: {0}{1}{2}","آخر تحديث: {0}-{1}-{2}":"Last updated: {0}-{1}-{2}"
 });
 
 const I18N_PHRASE_RE = (()=>{
@@ -3043,7 +3055,7 @@ function render(){
   const c = document.getElementById('content');
   if(!loaded){ c.innerHTML = '<div class="empty">جاري التحميل...</div>'; return; }
   if(activeTab === "dashboard") c.innerHTML = renderDashboard();
-  if(activeTab === "feasibility") c.innerHTML = renderPlanVsActual() + renderFeasibility();
+  if(activeTab === "feasibility") c.innerHTML = feasPage();
   if(activeTab === "animals") c.innerHTML = renderAnimals();
   if(activeTab === "weights") c.innerHTML = renderWeights();
   if(activeTab === "performance") c.innerHTML = renderPerformance();
@@ -3058,7 +3070,7 @@ function render(){
   if(activeTab === "money") c.innerHTML = renderMoney();
   if(activeTab === "session") c.innerHTML = sesMode==='one' ? renderSessionOne() : renderSession();
   if(activeTab === "inventory") c.innerHTML = renderInventory();
-  if(activeTab === "reports") c.innerHTML = renderReports();
+  if(activeTab === "reports") c.innerHTML = renderReports() + reportsMoreFold();
   if(selectedAnimalId && !state.animals.some(a=>a.id===selectedAnimalId)) selectedAnimalId = null;
   if(activeTab === "animals" && selectedAnimalId){
     c.innerHTML = renderAnimalHero(selectedAnimalId) + renderAnimalFile(selectedAnimalId) + ((window.innerWidth > 1180) ? renderAnimals() : '');
@@ -3073,6 +3085,7 @@ function render(){
   enhanceWeightForm();
   markWeighedAnimals();
   addAnimalThumbs();
+  slimScreens();
   if(!window._firstEnter){ window._firstEnter = true; flashEnter(); }
 }
 
@@ -4953,8 +4966,8 @@ function renderInventory(){
   const low = subs.filter(s=>{ const r = bd.rows.find(x=>x.subType===s); const d = need[s]; return r && d && (r.stock-r.consumed)/d < 7; });
   return `<div class="card">
     <h2>مخزون العلف <span class="i18n-en">Feed Stock</span></h2>
-    <p class="muted">المشترى والمستهلك من مصاريف العلف. الاحتياج اليومي محسوب من برنامج التغذية حسب آخر وزن لكل حيوان نشط.</p>
-    ${low.length ? `<div class="v2-alert bad">⚠️ قرّب يخلص (أقل من أسبوع): ${low.join('، ')}</div>` : ''}
+    <p class="muted">محسوب من مصاريف العلف وآخر وزن للقطيع.</p>
+    ${low.length ? `<div class="v2-alert bad">⚠️ ${L('قرّب يخلص (أقل من أسبوع)','Running low (under a week)')}: ${low.join('، ')}</div>` : ''}
     <div class="home-mid">
       <div><h3 style="margin:0 0 8px">المخزون الحالي</h3>${bd.rows.filter(r=>r.stock>0).map(r=>{ const left = Math.max(0,r.stock-r.consumed), d = need[r.subType] ? left/need[r.subType] : null;
         const c = d===null ? 'ok' : (d<7?'bad':(d<21?'warn':'ok')); return `<div class="stock"><div class="stock-h"><b>${r.subType}</b><span>${left>=1000?fmt(left/1000,1)+' طن':fmt(left,0)+' كجم'}${d!==null?' · '+fmt(d,0)+' يوم':''}</span></div>
@@ -5298,7 +5311,6 @@ function renderHome(){
       ${kpi('الرؤوس', active.length)}
       ${kpi('متوسط الوزن', (()=>{ const hw = computeHerdWeightStats(); return hw.avgActiveWeight!==null ? fmt(hw.avgActiveWeight,1)+' كجم' : '-'; })())}
       ${kpi('زيادة/يوم', adg!==null ? fmt(adg,2)+' كجم' : '-')}
-      ${kpi('التحويل FCR', fs.fcr!==null ? fmt(fs.fcr,1) : '-')}
       ${kpi('مكسب متوقع', net!==null ? moneyShort(net) : moneyShort(fin.netProfit), (net??fin.netProfit)>=0?'good':'bad')}
     </div>
     ${homeKpi2()}
@@ -5616,7 +5628,7 @@ function homePriceBox(){
   </form>`;
 }
 function openAddChooser(){
-  const opts = [{tab:'animals', icon:'animals', l:'حيوان جديد'}, {tab:'session', icon:'session', l:'جلسة وزن'}, {tab:'weights', icon:'weights', l:'وزنة واحدة'},
+  const opts = [{tab:'animals', icon:'animals', l:'حيوان جديد'}, {tab:'session', icon:'session', l:'جلسة وزن'},
     {tab:'expenses', icon:'expenses', l:'مصروف'}, {tab:'health', icon:'health', l:'سجل صحي'}, {tab:'sales', icon:'sales', l:'بيع'}];
   const box = appModal(`<div class="sc-modal-back" data-add-x></div>
     <div class="sc-modal" role="dialog" aria-modal="true"><h3 style="font-size:17px">تضيف إيه؟</h3>
@@ -5724,7 +5736,9 @@ function renderHealth(){
     <div class="hc-h"><h3>التحصينات</h3><span class="ses-count">${doneN} من ${p.length}</span></div>
     <div class="vx-top"><label>بداية البرنامج <input type="date" data-vx-start value="${vaxStart()}"></label>
       <button class="btn secondary small" type="button" data-sick>+ حالة مرضية</button></div>
-    <div class="vx-list">${steps.map(row).join('')}</div>
+    <div class="vx-list">${(open.vxAll ? steps : steps.filter(x=> next && x.i===next.i)).map(row).join('')}</div>
+    ${!next && !open.vxAll ? `<div class="muted" style="padding:6px 2px">${isEN()?'Program complete ✓':'البرنامج خلص ✓'}</div>` : ''}
+    <button class="btn secondary small vx-all" type="button" data-vx-all>${open.vxAll ? (isEN()?'Next visit only':'الزيارة الجاية بس') : (isEN()?`Show the whole program (${p.length})`:`عرض البرنامج كله (${p.length})`)}</button>
     ${overdue>1 ? `<div class="vx-out muted">لو اللي فات اتعمل قبل كده <button class="btn secondary small" type="button" data-vx-catchup>علّم كل المتأخر تم</button></div>` : ''}
   </div>
   ${renderSeasonBulletin()}
@@ -5975,7 +5989,7 @@ document.addEventListener('change', e=>{
 
 // ---------- شرح صغير أول مرة لكل شاشة ----------
 const TIPS = {
-  home: ['دي نظرة سريعة على المزرعة. اضغط على أي قسم مقفول عشان يفتح.', 'A quick look at the farm. Tap any closed section to open it.'],
+  home: ['دي نظرة سريعة على المزرعة. التفاصيل والجداول في التقارير.', 'A quick look at the farm. Details and tables are in Reports.'],
   animals: ['اضغط على أي حيوان عشان تفتح ملفه وصورته وأوزانه.', 'Tap any animal to open its file, photo and weights.'],
   session: ['اكتب الوزن واضغط Enter: بيتحفظ وتروح للي بعده.', 'Type the weight and press Enter: it saves and moves to the next.'],
   weights: ['اللي اتوزن النهاردة عليه ✓ وبينزل آخر القائمة.', 'Animals weighed today get a ✓ and move to the end.'],
@@ -5984,7 +5998,7 @@ const TIPS = {
   inventory: ['سجّل الكمية المشتراة في مصروف العلف عشان المخزون يتحسب.', 'Enter the bought quantity on feed expenses to track stock.'],
   money: ['اضغط على أي بند في توزيع المصاريف عشان تشوف تفاصيله.', 'Tap any expense category to see its details.'],
   partner: ['الأرقام جاية من دراسة الجدوى. اختار مين يدفع إيه ونسبة الربح، وغيّر أي رقم والنتيجة بتتحسب على طول.', 'Numbers come from the feasibility study. Choose who pays what and the profit split; change any number and the result updates.'],
-  feasibility: ['دي خطة الدورة. الكارت اللي فوق بيقارن الخطة بالفعلي لحد النهاردة.', 'This is the cycle plan. The card on top compares it with actuals to date.'],
+  feasibility: ['هنا خطة الدورة وحساب المشاركة. اختار من الزرارين اللي فوق.', 'The cycle plan and the partnership calculator. Pick one at the top.'],
 };
 function addFirstTip(){
   const t = TIPS[activeTab]; const seen = uiPrefs.tips || {};
@@ -6173,16 +6187,78 @@ function renderSeasonBulletin(){
   const mo = new Date().getMonth()+1, i = SEASONS.findIndex(s=>s.m.includes(mo)), cur = SEASONS[i], nxt = SEASONS[(i+1)%4];
   const open = (uiPrefs.hOpen||{}).season;
   return `<details class="fold card hc" data-hfold="season" ${open?'open':''}>
-    <summary><span><b>${L('نشرة الموسم','Season bulletin')}</b><small>${L(cur.ar+' · الأوبئة والتحصينات', cur.en+' · diseases and vaccines')}</small></span><i class="chev"></i></summary>
+    <summary><span><b>${L('نشرة الموسم','Season bulletin')}</b><small>${L(cur.ar+' · معلومات عامة', cur.en+' · general guidance')}</small></span><i class="chev"></i></summary>
     <div class="fold-b">
-      <ul class="sb">${cur.items.map(t=>`<li>${L(t[0],t[1])}</li>`).join('')}</ul>
-      <div class="muted" style="margin:8px 0 4px"><b>${L('الجاي: '+nxt.ar,'Next: '+nxt.en)}</b></div>
-      <ul class="sb muted">${nxt.items.map(t=>`<li>${L(t[0],t[1])}</li>`).join('')}</ul>
-      <small class="muted">${L('معلومات عامة حسب الموسم في مصر، مش تنبيه بوباء حالي. اسأل الدكتور البيطري أو مديرية الطب البيطري.','General seasonal guidance for Egypt, not a live outbreak alert. Ask your vet or the local veterinary directorate.')}</small>
+      <ul class="sb">${cur.items.slice(0,2).map(t=>`<li>${L(t[0],t[1])}</li>`).join('')}</ul>
     </div></details>`;
 }
 
 function attachV2eHandlers(){ addFirstTip(); }
+
+// ================= v2f: تبسيط — أقل أقسام وأقل كلام =================
+// الأقسام: الأوزان جوه الجلسة وملف الحيوان، قرار البيع في الحسابات، والمشاركة جوه الجدوى
+(()=>{
+  const herd = GROUPS.find(g=>g.id==='herd'), money = GROUPS.find(g=>g.id==='money');
+  herd._all = herd._all.filter(t=> t!=='weights' && t!=='performance');
+  money._all = ['money','expenses','sales','performance','feasibility'];
+  SHORT.feasibility = 'قبل ما تشتري';
+  const i = OPTIONAL_TABS.findIndex(t=>t.id==='partner'); if(i>=0) OPTIONAL_TABS.splice(i,1);
+  const f = OPTIONAL_TABS.find(t=>t.id==='feasibility'); if(f){ f.ar = 'قبل ما تشتري (الجدوى والمشاركة)'; f.en = 'Before buying (feasibility & partnership)'; }
+  applyHiddenTabs();
+})();
+I18N_EN['قبل ما تشتري'] = 'Before buying';
+
+// الجدوى والمشاركة في صفحة واحدة
+function feasPage(){
+  const v = uiPrefs.feasView === 'partner' ? 'partner' : 'feas';
+  const seg = `<div class="seg-sw">
+    <button type="button" class="${v==='feas'?'on':''}" data-feas-view="feas">${L('دراسة الجدوى','Feasibility')}</button>
+    <button type="button" class="${v==='partner'?'on':''}" data-feas-view="partner">${L('حساب المشاركة','Partnership')}</button></div>`;
+  return seg + (v==='partner' ? renderPartner() : renderPlanVsActual() + renderFeasibility());
+}
+
+// الرئيسية من غير "تفاصيل أكتر" — اتنقلت للتقارير
+function homeMoreFold(){ return ''; }
+function dashboardNoAlerts(){
+  const h = renderDashboard(), i = h.indexOf('<h2>مركز التنبيهات');
+  if(i < 0) return h;
+  return h.slice(0, h.lastIndexOf('<div class="card">', i));
+}
+function reportsMoreFold(){
+  const open = (uiPrefs.homeOpen||{}).more;
+  return `<details class="fold card hc home-more" data-home-fold="more" ${open?'open':''}>
+    <summary><span><b>${L('القطيع والأوزان','Herd & weights')}</b><small>${L('جولات الوزن وكفاءة العلف ولو بعت النهاردة','Weighing rounds, feed efficiency, sell today')}</small></span><i class="chev"></i></summary>
+    <div class="fold-b">${dashboardNoAlerts()}</div></details>`;
+}
+
+// تقصير الشاشات بعد الرسم
+function slimScreens(){
+  const c = document.getElementById('content'); if(!c) return;
+  const cardBy = txt => [...c.querySelectorAll('.card')].find(k=>{ const h = k.querySelector('h2'); return h && h.textContent.trim().startsWith(txt); });
+  if(activeTab==='expenses'){ const k = cardBy('توزيع مصاريف العلف حسب النوع'); if(k) k.remove(); }
+  if(activeTab==='guide'){
+    c.querySelectorAll('.guide-text').forEach(k=>k.remove());
+    const b = cardBy('النسخ الاحتياطي'), p = b && b.querySelector('p');
+    if(p){ const last = state.meta && state.meta.lastBackupAt;
+      p.innerHTML = L('البيانات على الجهاز ده بس. خد نسخة كل أسبوع وابعتها لنفسك على واتساب أو الإيميل.', 'Data lives on this device only. Take a backup every week and send it to yourself on WhatsApp or email.')
+        + '<br>' + (last ? L('آخر نسخة: ','Last backup: ') + last.slice(0,10) : L('لسه ما خدتش نسخة.','No backup yet.')); }
+  }
+  if(activeTab==='feeding' && !c.querySelector('.feed-more')){
+    const cards = [...c.querySelectorAll(':scope > .card')]; if(cards.length < 2) return;
+    const d = document.createElement('details'); d.className = 'fold card hc feed-more';
+    if((uiPrefs.homeOpen||{}).feedMore) d.open = true;
+    d.innerHTML = `<summary><span><b>${L('تفاصيل','Details')}</b><small>${L('التدرج ومرحلة كل حيوان والاحتياج للمستهدف','Ramp-up, stage per animal, need to target')}</small></span><i class="chev"></i></summary><div class="fold-b"></div>`;
+    cards[1].before(d); cards.slice(1).forEach(k=> d.querySelector('.fold-b').appendChild(k));
+    d.addEventListener('toggle', ()=>{ uiPrefs.homeOpen = Object.assign({}, uiPrefs.homeOpen, {feedMore: d.open}); saveUiPrefs(); });
+  }
+}
+
+document.addEventListener('click', e=>{
+  const v = e.target.closest('[data-feas-view]');
+  if(v){ uiPrefs.feasView = v.dataset.feasView; saveUiPrefs(); render(); return; }
+  const a = e.target.closest('[data-vx-all]');
+  if(a){ uiPrefs.hOpen = Object.assign({}, uiPrefs.hOpen, {vxAll: !(uiPrefs.hOpen||{}).vxAll}); saveUiPrefs(); render(); }
+});
 
 loadAll();
 </script>
