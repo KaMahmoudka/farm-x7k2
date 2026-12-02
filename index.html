@@ -1210,6 +1210,12 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .nav-back[hidden]{display:none}
 .page-title{display:flex;align-items:center;flex-wrap:wrap}
 .fl-card .hc-h input{width:auto}.fl-rec{margin-top:12px;display:grid;gap:6px}.fl-r{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px}.fl-r .muted{flex:1}
+.hf-card{background:var(--card,rgba(127,127,127,.08));border:1px solid rgba(127,127,127,.18);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.hf-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.hf-items{display:grid;gap:6px}
+.hf-i{display:grid;grid-template-columns:1fr 90px auto;align-items:center;gap:8px;margin:0;font-weight:600}
+.hf-i input{padding:6px 8px;text-align:center}
+.hf-act{display:flex;gap:8px;margin-top:10px}
 
 </style>
 </head>
@@ -5173,7 +5179,6 @@ function homeAlerts(){
   feed.forEach(f=> out.push({cls:'bad', icon:'⚠', text:`${f.sub}: ${fmt(f.days,0)} أيام`, tab:'inventory'}));
   const hd = computeUpcomingHealth();
   if(hd) out.push({cls:'warn', icon:'✎', text:`${hd} تحصين/علاج مستحق`, tab:'health'});
-  if(typeof feedLog==='function' && state.animals.some(isActiveAnimal) && fedItems().length && !feedLog()[localToday()] && !planOn(localToday())) out.push({cls:'info', icon:'🌾', text:'سجّل تغذية النهارده', tab:'inventory'});
   if(typeof planOn==='function'){ const p = planOn(localToday()); if(p){ const left = dBetween(localToday(), planEnd(p)); if(left < 7) out.push({cls:'warn', icon:'🌾', text: left ? `العليقة الثابتة بتخلص بعد ${left} يوم` : 'العليقة الثابتة بتخلص النهارده', tab:'inventory'}); } }
   const vd = vaxDueCount(); if(vd) out.push({cls:'warn', icon:'💉', text:`تحصين: ${vd} ${vd>2&&vd<11?"زيارات مستحقة":"زيارة مستحقة"}`, tab:'health'});
   const ac = computeActionCenterAlerts();
@@ -5325,6 +5330,7 @@ function renderHome(){
       ${kpi('زيادة/يوم', adg!==null ? fmt(adg,2)+' كجم' : '-')}
       ${kpi('لو بعت النهاردة', net!==null ? moneyShort(net) : moneyShort(fin.netProfit), (net??fin.netProfit)>=0?'good':'bad')}
     </div>
+    ${typeof homeFeedCard==='function' ? homeFeedCard() : ''}
     ${homeKpi2()}
     <div class="home-mid one">
       <div class="card hc">
@@ -6733,6 +6739,33 @@ function tuckGoneAnimals(){
     c.querySelectorAll('table tbody tr').forEach(tr=>{ const td = tr.querySelector('td'); if(td && goneTags.has(td.textContent.trim())) tr.remove(); });
   }
 }
+
+// ---------- كارت تغذية النهارده في الرئيسية ----------
+function feedTodayVals(date){
+  const need = herdDailyNeed(), log = feedLog(), items = fedItems();
+  const prev = Object.keys(log).filter(d=> d < date).sort().pop();
+  const val = s => { if(log[date] && log[date][s] !== undefined) return log[date][s];
+    const pk = planKg(date, s); if(pk !== null) return Math.round(pk*10)/10;
+    return prev && log[prev][s] !== undefined ? log[prev][s] : Math.round((need[s]||0)*10)/10; };
+  return {items, val, done: !!log[date], plan: !!planOn(date)};
+}
+function homeFeedCard(){
+  if(!state.animals.some(isActiveAnimal)) return '';
+  const today = localToday(), v = feedTodayVals(today); if(!v.items.length) return '';
+  return `<div class="hf-card">
+    <div class="hf-h"><b>🌾 ${L('تغذية النهارده','Today\'s feeding')}</b>${v.done ? `<span class="badge good">✓ ${L('متسجل','Saved')}</span>` : v.plan ? `<span class="badge">${L('عليقة ثابتة','Fixed ration')}</span>` : ''}</div>
+    <div class="hf-items">${v.items.map(s=>`<label class="hf-i"><span>${s}</span><input type="number" min="0" step="any" data-hf-sub="${edAttr(s)}" value="${v.val(s)}"><small>${L('كجم','kg')}</small></label>`).join('')}</div>
+    <div class="hf-act"><button class="btn primary small" type="button" data-hf-save>${v.done ? L('تحديث','Update') : '✓ ' + L('اتأكلت','Fed')}</button>
+      <button class="btn secondary small" type="button" data-tab="inventory">${L('المخزون','Stock')}</button></div>
+  </div>`;
+}
+document.addEventListener('click', async e=>{
+  if(!e.target.closest('[data-hf-save]')) return;
+  const box = e.target.closest('.hf-card'), rec = {};
+  box.querySelectorAll('[data-hf-sub]').forEach(i=>{ const v = parseFloat(i.value); rec[i.dataset.hfSub] = v >= 0 ? v : 0; });
+  state.config.feedLog = Object.assign({}, feedLog(), {[localToday()]: rec});
+  await persist('config'); showToast(L('اتسجلت التغذية','Feeding saved')); render();
+});
 
 loadAll();
 </script>
