@@ -1204,6 +1204,7 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .seg-sw button.on{background:var(--v2-green,#2e9d5b);color:#fff}
 .vx-all{margin-top:10px}
 .feed-more .fold-b > .card{box-shadow:none;border:0;padding:0;margin:0 0 16px;background:transparent}
+.stock-f{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
 
 </style>
 </head>
@@ -5998,7 +5999,7 @@ const TIPS = {
   inventory: ['سجّل الكمية المشتراة في مصروف العلف عشان المخزون يتحسب.', 'Enter the bought quantity on feed expenses to track stock.'],
   money: ['اضغط على أي بند في توزيع المصاريف عشان تشوف تفاصيله.', 'Tap any expense category to see its details.'],
   partner: ['الأرقام جاية من دراسة الجدوى. اختار مين يدفع إيه ونسبة الربح، وغيّر أي رقم والنتيجة بتتحسب على طول.', 'Numbers come from the feasibility study. Choose who pays what and the profit split; change any number and the result updates.'],
-  feasibility: ['هنا خطة الدورة وحساب المشاركة. اختار من الزرارين اللي فوق.', 'The cycle plan and the partnership calculator. Pick one at the top.'],
+  feasibility: ['القطيع الحالي = دورتك الحقيقية بأوزانك وفلوسك. الجدوى والمشاركة للتخطيط.', 'Current herd = your real cycle from your weights and money. Feasibility and partnership are for planning.'],
 };
 function addFirstTip(){
   const t = TIPS[activeTab]; const seen = uiPrefs.tips || {};
@@ -6259,6 +6260,178 @@ document.addEventListener('click', e=>{
   const a = e.target.closest('[data-vx-all]');
   if(a){ uiPrefs.hOpen = Object.assign({}, uiPrefs.hOpen, {vxAll: !(uiPrefs.hOpen||{}).vxAll}); saveUiPrefs(); render(); }
 });
+
+// ================= v2g: المخزون بيتحسب لوحده + دراسة القطيع الحالي =================
+const subOf = e => (e.subType||'').trim() || 'غير محدد';
+const dBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 86400000));
+// المستهلك: لو سجلته بإيدك ناخده، لو لأ بنحسبه من برنامج التغذية من يوم الشراء،
+// ولو كتبت "الباقي فعلاً" بنبدأ منه
+function computeStock(){
+  const need = herdDailyNeed(), fx = state.config.stockFix || {}, today = localToday();
+  const feed = state.expenses.filter(e=>e.category==='علف');
+  const subs = Array.from(new Set([...feed.map(subOf), ...Object.keys(need)]));
+  return subs.map(s=>{
+    const ex = feed.filter(e=>subOf(e)===s);
+    const bought = ex.reduce((t,e)=> t + stockQty(e), 0);
+    const cost = ex.reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+    const manual = ex.reduce((t,e)=> t + consumedQty(e), 0);
+    const daily = need[s] || 0;
+    const f = fx[s];
+    let left, how;
+    if(f && f.date){
+      const after = ex.filter(e=> e.date > f.date).reduce((t,e)=> t + stockQty(e), 0);
+      left = (parseFloat(f.left)||0) + after - daily * dBetween(f.date, today); how = 'fix';
+    } else if(manual > 0){ left = bought - manual; how = 'manual'; }
+    else {
+      const dates = ex.filter(e=> stockQty(e) > 0 && e.date).map(e=>e.date).sort();
+      left = bought - (dates.length ? daily * dBetween(dates[0], today) : 0); how = 'est';
+    }
+    left = Math.max(0, Math.min(bought + ((f && parseFloat(f.left)) || 0), left));
+    return {sub:s, bought, cost, used: Math.max(0, bought - left), left, daily, days: daily>0 ? left/daily : null, how, fixDate: f && f.date,
+      kgPrice: bought>0 ? cost/bought : null};
+  });
+}
+function renderInventory(){
+  const rows = computeStock(), need = herdDailyNeed();
+  const howTxt = r => r.how==='fix' ? L(`من اللي كتبته يوم ${r.fixDate}`, `from your count on ${r.fixDate}`)
+    : r.how==='manual' ? L('من اللي سجلته','from what you logged') : L('تقديري من برنامج التغذية','estimated from the feeding program');
+  const cls = d => d===null ? 'ok' : (d<7?'bad':(d<21?'warn':'ok'));
+  const kg = v => v>=1000 ? fmt(v/1000,1)+' '+L('طن','t') : fmt(v,0)+' '+L('كجم','kg');
+  const low = rows.filter(r=> r.bought>0 && r.days!==null && r.days < 7).map(r=>r.sub);
+  return `<div class="card">
+    <h2>مخزون العلف <span class="i18n-en">Feed Stock</span></h2>
+    <p class="muted">${L('المستهلك بيتحسب لوحده من برنامج التغذية. لو الباقي عندك مختلف اضغط "الباقي فعلاً".','Usage is estimated from the feeding program. If your real stock differs, tap "Actual left".')}</p>
+    ${low.length ? `<div class="v2-alert bad">⚠️ ${L('قرّب يخلص (أقل من أسبوع)','Running low (under a week)')}: ${low.join('، ')}</div>` : ''}
+    <div class="home-mid">
+      <div><h3 style="margin:0 0 8px">المخزون الحالي</h3>${rows.filter(r=>r.bought>0).map(r=>`<div class="stock"><div class="stock-h"><b>${r.sub}</b><span>${kg(r.left)}${r.days!==null?' · '+fmt(r.days,0)+' '+L('يوم','days'):''}</span></div>
+        <div class="bar"><span class="${cls(r.days)}" style="width:${Math.max(3,Math.min(100, r.left/r.bought*100)).toFixed(0)}%"></span></div>
+        <div class="stock-f"><small class="muted">${howTxt(r)}</small><button class="btn secondary small" type="button" data-stock-fix="${edAttr(r.sub)}">${L('الباقي فعلاً','Actual left')}</button></div></div>`).join('') || '<div class="empty">سجّل شراء علف من المصاريف</div>'}</div>
+      <div><h3 style="margin:0 0 8px">تغذية اليوم (للقطيع النشط)</h3><div class="tx">${Object.keys(need).map(k=>`<div class="tx-r"><span>${k}</span><b>${fmt(need[k],1)} كجم</b></div>`).join('') || '<div class="empty">مفيش حيوانات نشطة</div>'}</div></div>
+    </div>
+    <h3 style="margin:14px 0 8px">التفاصيل</h3>
+    <div class="table-scroll"><table>
+      <thead><tr><th>الصنف</th><th>المشترى (كجم)</th><th>المستهلك (كجم)</th><th>المتبقي (كجم)</th><th>الاحتياج/يوم</th><th>يكفي</th><th>التكلفة</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td><b>${r.sub}</b></td><td>${fmt(r.bought,0)}</td><td>${fmt(r.used,0)}</td><td><b>${fmt(r.left,0)}</b></td><td>${r.daily?fmt(r.daily,1):'-'}</td>
+        <td class="inv-days ${r.bought>0?cls(r.days):''}">${r.bought<=0 ? 'مش متسجل' : (r.days===null ? '-' : fmt(r.days,0)+' يوم')}</td><td>${fmt(r.cost,0)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">مفيش مصاريف علف متسجلة</td></tr>'}</tbody>
+    </table></div>
+    <div class="ses-bar" style="margin-top:12px"><button class="btn secondary" type="button" data-tab="expenses">تسجيل شراء أو استهلاك علف</button></div>
+  </div>`;
+}
+document.addEventListener('click', e=>{
+  const b = e.target.closest('[data-stock-fix]'); if(!b) return;
+  const s = b.dataset.stockFix, r = computeStock().find(x=>x.sub===s); if(!r) return;
+  const has = (state.config.stockFix||{})[s];
+  const box = appModal(`<div class="sc-modal-back" data-sf-x></div>
+    <div class="sc-modal" role="dialog" aria-modal="true"><h3 style="font-size:17px">${L('الباقي فعلاً','Actual left')}: ${edAttr(s)}</h3>
+      <p class="muted" style="margin:0 0 10px">${L(`الحساب بيقول ${fmt(r.left,0)} كجم. اكتب اللي عندك فعلاً، والمستهلك بعد كده بيتحسب من النهاردة.`, `The app estimates ${fmt(r.left,0)} kg. Enter what you really have; usage is counted from today.`)}</p>
+      <label>${L('الكمية (كجم)','Quantity (kg)')}</label><input type="number" min="0" step="any" data-sf-v value="${Math.round(r.left)}">
+      <div class="vx-act" style="margin-top:12px"><button class="btn primary" type="button" data-sf-ok>${L('حفظ','Save')}</button>
+        ${has ? `<button class="btn secondary" type="button" data-sf-clear>${L('رجّع للحساب','Back to estimate')}</button>` : ''}
+        <button class="btn secondary" type="button" data-sf-x>${L('إلغاء','Cancel')}</button></div></div>`);
+  box.querySelectorAll('[data-sf-x]').forEach(x=> x.addEventListener('click', closeAppModal));
+  box.querySelector('[data-sf-ok]').addEventListener('click', async ()=>{
+    const v = parseFloat(box.querySelector('[data-sf-v]').value); if(!(v>=0)) return;
+    state.config.stockFix = Object.assign({}, state.config.stockFix, {[s]: {date: localToday(), left: v}});
+    await persist('config'); closeAppModal(); showToast(L('اتحفظ','Saved')); render(); });
+  const cl = box.querySelector('[data-sf-clear]');
+  if(cl) cl.addEventListener('click', async ()=>{ const f = Object.assign({}, state.config.stockFix); delete f[s]; state.config.stockFix = f; await persist('config'); closeAppModal(); render(); });
+});
+
+// ---------- دراسة القطيع الحالي: دورة X يوم من أوزانك وفلوسك ----------
+function hsCfg(){ return Object.assign({days:180, adg:'', sell:'', other:''}, state.config.herdStudy || {}); }
+function hsDefaults(){
+  const p = state.feasibility.params || {}, v = k => parseFloat(p[k]) || 0;
+  const rates = computePerformance().filter(x=> isActiveAnimal(x.animal) && x.rate > 0).map(x=>x.rate);
+  const actAdg = rates.length ? rates.reduce((a,b)=>a+b,0)/rates.length : null;
+  const planAdg = v('fatteningDays') && v('saleWeight') > v('startWeight') ? (v('saleWeight')-v('startWeight'))/v('fatteningDays') : 1.2;
+  const mp = getLatestMarketPrice(), sell = mp && parseFloat(mp.pricePerKg) ? parseFloat(mp.pricePerKg) : v('sellPricePerKg');
+  const n = v('animalCount') || 1, fd = v('fatteningDays') || 180;
+  const labor = v('workerCount')*v('workerSalary') + v('engineerCount')*v('engineerSalary') + v('vetCount')*v('vetSalary') + v('managerCount')*v('managerSalary');
+  const otherMonth = (v('vetCostPerHead') + (v('farmRent')+v('depreciation')+v('electricityWater')+v('fuel')+v('misc'))/n) / fd * 30 + labor / n;
+  return {actAdg, planAdg, sell, otherMonth};
+}
+function hsCalc(c){
+  const today = localToday(), d = hsDefaults(), N = parseFloat(c.days) || 180;
+  const act = state.animals.filter(isActiveAnimal), n = act.length;
+  const adg = parseFloat(c.adg) || d.actAdg || d.planAdg;
+  const sell = parseFloat(c.sell) || d.sell || 0;
+  const otherMonth = c.other!=='' && c.other!==undefined ? (parseFloat(c.other)||0) : d.otherMonth;
+  const perfById = {}; computePerformance().forEach(x=> perfById[x.animal.id] = x);
+  const stock = computeStock(), p = state.feasibility.params || {};
+  const price = s => { const r = stock.find(x=>x.sub===s); if(r && r.kgPrice) return r.kgPrice;
+    if(s==='علف مركز') return (parseFloat(p.concentratePrice)||0)/1000; if(s==='تبن') return (parseFloat(p.roughagePrice)||0)/1000; return 0; };
+  const futKg = {}; let finalW = 0, futOtherDays = 0, paid = 0;
+  const marks = {60:0, 120:0}; marks[N] = 0;
+  act.forEach(a=>{
+    paid += parseFloat(a.purchasePrice) || 0;
+    const pw = parseFloat(a.purchaseWeight) || 0, own = a.purchaseDate ? dBetween(a.purchaseDate, today) : 0;
+    const lw = latestWeightOf(a), r = (perfById[a.id] && perfById[a.id].rate > 0 && !c.adg) ? perfById[a.id].rate : adg;
+    const base = lw ? {t: dBetween(a.purchaseDate, lw.date), w: lw.weight} : {t:0, w:pw};
+    const wAt = t => base.w + r * (t - base.t);
+    for(let t = Math.min(own, N); t < N; t++){ const row = lookupFeedingProgram(wAt(t)); if(row) FEED_KEYS.forEach(k=>{ futKg[k.sub] = (futKg[k.sub]||0) + (row[k.key]||0)/(k.div||1); }); }
+    futOtherDays += Math.max(0, N - own);
+    Object.keys(marks).forEach(m=> marks[m] += wAt(+m));
+    finalW += wAt(N);
+  });
+  let futFeed = Object.keys(futKg).map(s=>{ const r = stock.find(x=>x.sub===s), need = Math.max(0, futKg[s] - (r ? r.left : 0)); return {s, kg: need, cost: need * price(s)}; }).filter(x=>x.kg>0);
+  const noPrice = futFeed.filter(x=>!x.cost).map(x=>x.s);
+  futFeed = futFeed.filter(x=>x.cost>0);
+  const feedSpent = state.expenses.filter(e=>e.category==='علف').reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  const otherSpent = state.expenses.filter(e=>e.category!=='علف').reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  const futFeedCost = futFeed.reduce((t,x)=>t+x.cost,0), futOther = otherMonth / 30 * futOtherDays;
+  const cost = paid + feedSpent + futFeedCost + otherSpent + futOther, revenue = finalW * sell, profit = revenue - cost;
+  const start = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0];
+  return {n, N, adg, sell, otherMonth, paid, feedSpent, futFeed, futFeedCost, otherSpent, futOther, cost, revenue, profit, finalW,
+    noPrice, roi: cost>0 ? profit/cost*100 : 0, be: finalW>0 ? cost/finalW : 0, elapsed: start ? dBetween(start, today) : 0, marks, d};
+}
+function renderHerdStudy(){
+  const c = hsCfg(), r = hsCalc(c), d = r.d;
+  if(!r.n) return `<div class="card hc"><div class="empty">${L('ضيف حيوانات الأول','Add animals first')}</div></div>`;
+  const num = (k, l, ph, hint) => `<div><label>${l}</label><input data-hs="${k}" type="number" step="any" min="0" value="${c[k]}" placeholder="${ph}">${hint?`<small class="muted">${hint}</small>`:''}</div>`;
+  const line = (l, v, cls) => `<tr class="${cls||''}"><td>${l}</td><td>${money0(v)}</td></tr>`;
+  const months = r.N / 30;
+  return `<div class="card hc"><div class="hc-h"><h3>${L(`دراسة القطيع الحالي (${fmt(r.N,0)} يوم)`, `Current herd study (${fmt(r.N,0)} days)`)}</h3><span class="muted">${L(`${r.n} رأس · فات ${r.elapsed} يوم`, `${r.n} head · ${r.elapsed} days in`)}</span></div>
+    <div class="form-grid">
+      ${num('days', L('مدة الدورة (يوم)','Cycle (days)'), '180')}
+      ${num('adg', L('الزيادة اليومية (كجم)','Daily gain (kg)'), fmt(d.actAdg || d.planAdg, 2), d.actAdg ? L(`من أوزانك: ${fmt(d.actAdg,2)} · فاضي = كل رأس بمعدله`, `From your weights: ${fmt(d.actAdg,2)} · empty = each animal's own rate`) : L(`مفيش أوزان لسه، من الخطة: ${fmt(d.planAdg,2)}`, `No weights yet, plan: ${fmt(d.planAdg,2)}`))}
+      ${num('sell', L('سعر بيع الكيلو قايم','Live sale price/kg'), fmt(d.sell,0), getLatestMarketPrice() ? L('من آخر سعر سوق','from the last market price') : L('من دراسة الجدوى','from the feasibility study'))}
+      ${num('other', L('مصاريف تانية للرأس في الشهر','Other costs per head per month'), fmt(d.otherMonth,0), L('بيطري وعمالة وإيجار — من الجدوى','vet, labor, rent — from feasibility'))}
+    </div>
+    <div class="kpi-row k3" style="margin-top:14px">
+      ${kpi(L('متوسط الوزن في الآخر','Avg final weight'), fmt(r.finalW/r.n,0)+' '+L('كجم','kg'))}
+      ${kpi(L('البيع المتوقع','Expected sale'), money0(r.revenue))}
+      ${kpi(r.profit>=0 ? L('المكسب','Profit') : L('الخسارة','Loss'), `${money0(Math.abs(r.profit))} · ${fmt(r.roi,1)}%`, r.profit>=0?'good':'bad')}
+    </div>
+    <div class="table-scroll"><table class="v2t"><tbody>
+      ${line(L('شراء العجول (اتدفع)','Animal purchase (paid)'), r.paid)}
+      ${line(L('علف اتصرف لحد النهاردة','Feed spent so far'), r.feedSpent)}
+      ${line(L('علف لسه هيتشتري','Feed still to buy'), r.futFeedCost)}
+      ${r.futFeed.map(x=>`<tr class="pc-net"><td>&nbsp;&nbsp;${x.s}: ${fmt(x.kg/1000,1)} ${L('طن','t')}</td><td>${money0(x.cost)}</td></tr>`).join('')}
+      ${line(L('مصاريف تانية اتصرفت','Other costs spent'), r.otherSpent)}
+      ${line(L('مصاريف تانية جاية','Other costs to come'), r.futOther)}
+      ${line(L('إجمالي التكلفة','Total cost'), r.cost, 'vx-tot')}
+    </tbody></table></div>
+    <div class="kpi-row k3">
+      ${kpi(L('سعر التعادل للكيلو','Break-even price/kg'), fmt(r.be,1)+' '+L('ج','EGP'))}
+      ${kpi(L('المكسب للرأس','Profit per head'), money0(r.profit/r.n))}
+      ${kpi(L('المكسب في الشهر','Profit per month'), money0(r.profit/months))}
+    </div>
+    ${r.noPrice.length ? `<p class="muted">${L(`مش محسوب (ما اشتريتهوش قبل كده): ${r.noPrice.join('، ')}`, `Not counted (never bought): ${r.noPrice.join(', ')}`)}</p>` : ''}
+    <p class="muted">${L(`متوسط الوزن: يوم 60 = ${fmt(r.marks[60]/r.n,0)} · يوم 120 = ${fmt(r.marks[120]/r.n,0)} · يوم ${fmt(r.N,0)} = ${fmt(r.finalW/r.n,0)} كجم. العلف الجاي محسوب من برنامج التغذية بسعر الكيلو اللي اشتريت بيه، والمخزون اللي عندك متخصم.`,
+      `Avg weight: day 60 = ${fmt(r.marks[60]/r.n,0)} · day 120 = ${fmt(r.marks[120]/r.n,0)} · day ${fmt(r.N,0)} = ${fmt(r.finalW/r.n,0)} kg. Future feed uses the feeding program at your purchase price per kg, minus stock on hand.`)}</p>
+  </div>`;
+}
+document.addEventListener('change', async e=>{
+  const el = e.target.closest && e.target.closest('[data-hs]'); if(!el) return;
+  state.config.herdStudy = Object.assign(hsCfg(), {[el.dataset.hs]: el.value}); await persist('config'); render();
+});
+// الزرار التالت في "قبل ما تشتري"
+function feasPage(){
+  const v = ['partner','herd','feas'].includes(uiPrefs.feasView) ? uiPrefs.feasView : (state.animals.some(isActiveAnimal) ? 'herd' : 'feas');
+  const b = (k, l) => `<button type="button" class="${v===k?'on':''}" data-feas-view="${k}">${l}</button>`;
+  return `<div class="seg-sw">${b('herd', L('القطيع الحالي','Current herd'))}${b('feas', L('دراسة الجدوى','Feasibility'))}${b('partner', L('حساب المشاركة','Partnership'))}</div>`
+    + (v==='partner' ? renderPartner() : v==='herd' ? renderHerdStudy() : renderPlanVsActual() + renderFeasibility());
+}
 
 loadAll();
 </script>
