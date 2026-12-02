@@ -6296,6 +6296,8 @@ function computeStock(){
     const cost = ex.reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
     const manual = ex.reduce((t,e)=> t + consumedQty(e), 0);
     const daily = need[s] || 0, f = fx[s] && fx[s].date ? fx[s] : null;
+    const nowHeads = state.animals.filter(isActiveAnimal).length || 1, perHeadNeed = daily / nowHeads;
+    const estBetween = (a, b) => { let t = 0; for(let d = a; d < b; d = addDay(d, 1)) t += perHeadNeed * headsOn(d); return t; };
     const dates = ex.filter(e=> stockQty(e) > 0 && e.date).map(e=>e.date).sort();
     const start = f ? f.date : dates[0];
     const base = f ? (parseFloat(f.left)||0) : 0;
@@ -6306,13 +6308,13 @@ function computeStock(){
       const firstAct = [logDays.find(d=> d >= start), ...planStarts].filter(Boolean).sort()[0];
       const preEnd = firstAct && firstAct < today ? firstAct : (firstAct || today);
       if(!f && manual > 0){ used = manual; how = 'manual'; }
-      else { used = daily * dBetween(start, preEnd); how = f ? 'fix' : 'est'; }
+      else { used = estBetween(start, preEnd); how = f ? 'fix' : 'est'; }
       if(firstAct){
         for(let d = firstAct; d <= today; d = addDay(d, 1)){
           if(log[d]){ used += parseFloat(log[d][s]) || 0; how = 'log'; continue; }
           const pk = planKg(d, s);
           if(pk !== null){ used += pk; if(how !== 'log') how = 'plan'; }
-          else if(d < today) used += daily;
+          else if(d < today) used += perHeadNeed * headsOn(d);
         }
       }
     }
@@ -6453,12 +6455,19 @@ function hsCalc(c){
   let futFeed = Object.keys(futKg).map(s=>{ const r = stock.find(x=>x.sub===s), need = Math.max(0, futKg[s] - (r ? r.left : 0)); return {s, kg: need, cost: need * price(s)}; }).filter(x=>x.kg>0);
   const noPrice = futFeed.filter(x=>!x.cost).map(x=>x.s);
   futFeed = futFeed.filter(x=>x.cost>0);
-  const feedSpent = state.expenses.filter(e=>e.category==='علف').reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
-  const otherSpent = state.expenses.filter(e=>e.category!=='علف').reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  const cStart = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0] || today;
+  const gone = state.animals.filter(a=> !isActiveAnimal(a) && a.purchaseDate && (String(animalExitDate(a)||'').slice(0,10) || a.purchaseDate) >= cStart);
+  const gonePaid = gone.reduce((t,a)=> t + (parseFloat(a.purchasePrice)||0), 0);
+  const soldRev = (state.sales||[]).filter(x=> gone.some(a=>a.id===x.animalId)).reduce((t,x)=> t + (parseFloat(x.salePrice)||0), 0);
+  const deadN = gone.filter(a=>a.status==='نافق').length, soldN = gone.filter(a=>a.status==='مباع').length;
+  const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
+  const feedSpent = state.expenses.filter(e=>e.category==='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  const otherSpent = state.expenses.filter(e=>e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  paid += gonePaid;
   const futFeedCost = futFeed.reduce((t,x)=>t+x.cost,0), futOther = otherMonth / 30 * futOtherDays;
-  const cost = paid + feedSpent + futFeedCost + otherSpent + futOther, revenue = finalW * sell, profit = revenue - cost;
+  const cost = paid + feedSpent + futFeedCost + otherSpent + futOther, revenue = finalW * sell + soldRev, profit = revenue - cost;
   const start = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0];
-  return {n, N, adg, sell, otherMonth, paid, feedSpent, futFeed, futFeedCost, otherSpent, futOther, cost, revenue, profit, finalW,
+  return {soldRev, soldN, deadN, gonePaid, n, N, adg, sell, otherMonth, paid, feedSpent, futFeed, futFeedCost, otherSpent, futOther, cost, revenue, profit, finalW,
     ratios, noPrice, roi: cost>0 ? profit/cost*100 : 0, be: finalW>0 ? cost/finalW : 0, elapsed: start ? dBetween(start, today) : 0, marks, d};
 }
 function renderHerdStudy(){
@@ -6480,7 +6489,8 @@ function renderHerdStudy(){
       ${kpi(r.profit>=0 ? L('المكسب','Profit') : L('الخسارة','Loss'), `${money0(Math.abs(r.profit))} · ${fmt(r.roi,1)}%`, r.profit>=0?'good':'bad')}
     </div>
     <div class="table-scroll"><table class="v2t"><tbody>
-      ${line(L('شراء العجول (اتدفع)','Animal purchase (paid)'), r.paid)}
+      ${r.soldRev ? line(L(`اتباع (${r.soldN} رأس)`, `Already sold (${r.soldN} head)`), r.soldRev, 'pc-net') : ''}
+      ${line(L('شراء العجول (اتدفع)','Animal purchase (paid)') + (r.deadN ? L(` · منهم ${r.deadN} نافق`, ` · incl. ${r.deadN} dead`) : ''), r.paid)}
       ${line(L('علف اتصرف لحد النهاردة','Feed spent so far'), r.feedSpent)}
       ${line(L('علف لسه هيتشتري','Feed still to buy'), r.futFeedCost)}
       ${r.futFeed.map(x=>`<tr class="pc-net"><td>&nbsp;&nbsp;${x.s}: ${fmt(x.kg/1000,1)} ${L('طن','t')}</td><td>${money0(x.cost)}</td></tr>`).join('')}
@@ -6523,6 +6533,7 @@ function monthSpend(ym){
   return {feed, other, buy, sold, all: feed + other + buy};
 }
 function extraScreens(){
+  migrateThr();
   const c = document.getElementById('content'); if(!c) return;
   if(activeTab==='money' && !c.querySelector('.mo-sp')){
     const now = new Date(), ym = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
@@ -6618,6 +6629,8 @@ document.addEventListener('click', async e=>{
   const d = e.target.closest('[data-fp-del]');
   if(d){ state.config.feedPlans = feedPlans().filter(p=> p.id !== d.dataset.fpDel); await persist('config'); render(); }
 });
+
+function migrateThr(){ if(state.config && !state.config.thrV2 && (state.config.threshold === 0.6 || state.config.threshold === '0.6')){ state.config.threshold = 0.9; state.config.thrV2 = 1; persist('config'); render(); } }
 
 loadAll();
 </script>
