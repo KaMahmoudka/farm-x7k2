@@ -6722,14 +6722,10 @@ function tuckGoneAnimals(){
   const gone = state.animals.filter(a=> !isActiveAnimal(a));
   if(!gone.length) return;
   const goneIds = new Set(gone.map(a=>a.id));
-  if(activeTab==='animals' && !selectedAnimalId && !c.querySelector('.gone-fold')){
-    const cards = [...c.querySelectorAll('.animal-card[data-view-animal]')].filter(k=> goneIds.has(k.dataset.viewAnimal));
-    if(cards.length){
-      const d = document.createElement('details'); d.className = 'fold card hc gone-fold';
-      d.innerHTML = `<summary><span><b>${L(`اتباع أو نفق (${cards.length})`, `Sold or dead (${cards.length})`)}</b><small>${L('للرجوع ليهم بس، مش داخلين في أي حساب','For reference only, not in any calculation')}</small></span><i class="chev"></i></summary><div class="fold-b"></div>`;
-      const host = cards[0].closest('.card') || c; host.after(d);
-      cards.forEach(k=> d.querySelector('.fold-b').appendChild(k));
-    }
+  if(activeTab==='animals' && !selectedAnimalId){
+    c.querySelectorAll('.animal-card[data-view-animal]').forEach(k=>{ if(goneIds.has(k.dataset.viewAnimal)) k.remove(); });
+    const n = state.animals.filter(isActiveAnimal).length;
+    c.querySelectorAll('h2').forEach(h=>{ if(h.textContent.trim().startsWith('سجل الحيوانات') || h.textContent.trim().startsWith('Animal Records')){ for(const t of h.childNodes){ if(t.nodeType===3 && /\(\d+\)/.test(t.textContent)) t.textContent = t.textContent.replace(/\(\d+\)/, '('+n+')'); } } });
   }
   if(['performance','feeding','home'].includes(activeTab)){
     const activeTags = new Set(state.animals.filter(isActiveAnimal).map(a=> String(a.tagNumber).trim()));
