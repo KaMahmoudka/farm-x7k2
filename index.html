@@ -2101,7 +2101,8 @@ Object.assign(I18N_EN, {
   "تمت الزيارة {0} للقطيع":"Visit {0} done for the herd","تم تحديث سعر السوق":"Market price updated","مفيش تحصينات مستحقة الأيام دي ✓":"No vaccinations due ✓",
   "الأيام":"Days","الزيادة الكلية":"Total gain","التقييم":"Rating","المشترى كجم":"Bought kg","المستهلك كجم":"Used kg","⚠️ قرّب يخلص (أقل من أسبوع): {0}":"⚠️ Running low (under a week): {0}","دراسة الجدوى":"Feasibility","حساب المشاركة":"Partnership",
   "آخر تحديث: {0}{1}{2}":"Last updated: {0}{1}{2}","آخر تحديث: {0}-{1}-{2}":"Last updated: {0}-{1}-{2}",
-  "سجّل تغذية النهارده":"Log today's feeding","تغذية النهارده":"Today's feeding"
+  "سجّل تغذية النهارده":"Log today's feeding","تغذية النهارده":"Today's feeding",
+  "العليقة الثابتة بتخلص بعد {0} يوم":"Fixed ration ends in {0} days","العليقة الثابتة بتخلص النهارده":"Fixed ration ends today"
 });
 
 const I18N_PHRASE_RE = (()=>{
@@ -5171,7 +5172,8 @@ function homeAlerts(){
   feed.forEach(f=> out.push({cls:'bad', icon:'⚠', text:`${f.sub}: ${fmt(f.days,0)} أيام`, tab:'inventory'}));
   const hd = computeUpcomingHealth();
   if(hd) out.push({cls:'warn', icon:'✎', text:`${hd} تحصين/علاج مستحق`, tab:'health'});
-  if(typeof feedLog==='function' && state.animals.some(isActiveAnimal) && fedItems().length && !feedLog()[localToday()]) out.push({cls:'info', icon:'🌾', text:'سجّل تغذية النهارده', tab:'inventory'});
+  if(typeof feedLog==='function' && state.animals.some(isActiveAnimal) && fedItems().length && !feedLog()[localToday()] && !planOn(localToday())) out.push({cls:'info', icon:'🌾', text:'سجّل تغذية النهارده', tab:'inventory'});
+  if(typeof planOn==='function'){ const p = planOn(localToday()); if(p){ const left = dBetween(localToday(), planEnd(p)); if(left < 7) out.push({cls:'warn', icon:'🌾', text: left ? `العليقة الثابتة بتخلص بعد ${left} يوم` : 'العليقة الثابتة بتخلص النهارده', tab:'inventory'}); } }
   const vd = vaxDueCount(); if(vd) out.push({cls:'warn', icon:'💉', text:`تحصين: ${vd} ${vd>2&&vd<11?"زيارات مستحقة":"زيارة مستحقة"}`, tab:'health'});
   const ac = computeActionCenterAlerts();
   if(ac.staleAnimals.length) out.push({cls:'info', icon:'⚖', text:`${ac.staleAnimals.length} رأس محتاج وزن`, tab:'session'});
@@ -6276,6 +6278,13 @@ const dBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 
 // ولو كتبت "الباقي فعلاً" بنبدأ منه
 function feedLog(){ return state.config.feedLog || {}; }
 const addDay = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); };
+// ---------- عليقة ثابتة: كجم للرأس في اليوم لمدة كام يوم، وبتتخصم لوحدها ----------
+function feedPlans(){ return state.config.feedPlans || []; }
+const planEnd = p => addDay(p.start, (parseInt(p.days)||0) - 1);
+function planOn(d){ return feedPlans().filter(p=> p.start <= d && d <= planEnd(p)).pop() || null; }
+function headsOn(d){ return state.animals.filter(a=>{ if(!a.purchaseDate || a.purchaseDate > d) return false; const ex = animalExitDate(a); return !ex || String(ex).slice(0,10) > d; }).length; }
+// كجم للقطيع كله في يوم d من صنف s حسب العليقة الثابتة (null = مفيش عليقة للصنف ده)
+function planKg(d, s){ const p = planOn(d); if(!p || p.perHead[s] === undefined || p.perHead[s] === '') return null; return (parseFloat(p.perHead[s])||0) * headsOn(d); }
 function computeStock(){
   const need = herdDailyNeed(), fx = state.config.stockFix || {}, today = localToday(), log = feedLog();
   const logDays = Object.keys(log).sort();
@@ -6293,14 +6302,16 @@ function computeStock(){
     const added = f ? ex.filter(e=> e.date > f.date).reduce((t,e)=> t + stockQty(e), 0) : bought;
     let used = 0, how = 'est';
     if(start){
-      const firstLog = logDays.find(d=> d >= start);
-      const preEnd = firstLog || today;
+      const planStarts = feedPlans().filter(p=> planEnd(p) >= start && p.perHead[s] !== undefined).map(p=> p.start < start ? start : p.start);
+      const firstAct = [logDays.find(d=> d >= start), ...planStarts].filter(Boolean).sort()[0];
+      const preEnd = firstAct && firstAct < today ? firstAct : (firstAct || today);
       if(!f && manual > 0){ used = manual; how = 'manual'; }
       else { used = daily * dBetween(start, preEnd); how = f ? 'fix' : 'est'; }
-      if(firstLog){
-        how = 'log';
-        for(let d = firstLog; d <= today; d = addDay(d, 1)){
-          if(log[d]) used += parseFloat(log[d][s]) || 0;
+      if(firstAct){
+        for(let d = firstAct; d <= today; d = addDay(d, 1)){
+          if(log[d]){ used += parseFloat(log[d][s]) || 0; how = 'log'; continue; }
+          const pk = planKg(d, s);
+          if(pk !== null){ used += pk; if(how !== 'log') how = 'plan'; }
           else if(d < today) used += daily;
         }
       }
@@ -6326,12 +6337,13 @@ function feedTodayHtml(){
   const items = fedItems();
   if(!items.length) return '';
   const prev = Object.keys(log).filter(d=> d < date).sort().pop();
-  const val = s => log[date] && log[date][s] !== undefined ? log[date][s]
-    : (prev && log[prev][s] !== undefined ? log[prev][s] : Math.round((need[s]||0)*10)/10);
+  const val = s => { if(log[date] && log[date][s] !== undefined) return log[date][s];
+    const pk = planKg(date, s); if(pk !== null) return Math.round(pk*10)/10;
+    return prev && log[prev][s] !== undefined ? log[prev][s] : Math.round((need[s]||0)*10)/10; };
   const done = !!log[date];
   const recent = Object.keys(log).sort().reverse().slice(0, 7);
   return `<div class="card hc fl-card"><div class="hc-h"><h3>${L('تغذية النهارده','Today\'s feeding')}</h3><input type="date" data-fl-date value="${date}" max="${localToday()}"></div>
-    <p class="muted" style="margin:0 0 10px">${L('اكتب اللي أكلته المزرعة كلها النهارده. بيتخصم من المخزون، وبيظبط حساب العلف الجاي.','Enter what the whole herd ate today. It comes off the stock and adjusts the future feed estimate.')}</p>
+    <p class="muted" style="margin:0 0 10px">${planOn(date) ? L('العليقة الثابتة بتتخصم لوحدها كل يوم. سجّل هنا بس لو اليوم كان مختلف.','The fixed ration is deducted automatically every day. Only log here if today was different.') : L('اكتب اللي أكلته المزرعة كلها النهارده. بيتخصم من المخزون، وبيظبط حساب العلف الجاي.','Enter what the whole herd ate today. It comes off the stock and adjusts the future feed estimate.')}</p>
     <div class="form-grid">${items.map(s=>`<div><label>${s} (${L('كجم','kg')})</label><input type="number" min="0" step="any" data-fl-sub="${edAttr(s)}" value="${val(s)}">
       <small class="muted">${L('البرنامج','Program')}: ${fmt(need[s]||0,1)}</small></div>`).join('')}</div>
     <div class="vx-act" style="margin-top:10px"><button class="btn primary" type="button" data-fl-save>${done ? L('تحديث','Update') : L('سجّل','Save')}</button>
@@ -6356,12 +6368,12 @@ document.addEventListener('click', async e=>{
 });
 function renderInventory(){
   const rows = computeStock(), need = herdDailyNeed();
-  const howTxt = r => r.how==='log' ? L('من تغذية النهارده اللي بتسجلها','from your daily feeding log') : r.how==='fix' ? L(`من اللي كتبته يوم ${r.fixDate}`, `from your count on ${r.fixDate}`)
+  const howTxt = r => r.how==='plan' ? L('من العليقة الثابتة','from the fixed ration') : r.how==='log' ? L('من تغذية النهارده اللي بتسجلها','from your daily feeding log') : r.how==='fix' ? L(`من اللي كتبته يوم ${r.fixDate}`, `from your count on ${r.fixDate}`)
     : r.how==='manual' ? L('من اللي سجلته','from what you logged') : L('تقديري من برنامج التغذية','estimated from the feeding program');
   const cls = d => d===null ? 'ok' : (d<7?'bad':(d<21?'warn':'ok'));
   const kg = v => v>=1000 ? fmt(v/1000,1)+' '+L('طن','t') : fmt(v,0)+' '+L('كجم','kg');
   const low = rows.filter(r=> r.bought>0 && r.days!==null && r.days < 7).map(r=>r.sub);
-  return feedTodayHtml() + `<div class="card">
+  return feedPlanHtml() + feedTodayHtml() + `<div class="card">
     <h2>مخزون العلف <span class="i18n-en">Feed Stock</span></h2>
     <p class="muted">${L('الأيام اللي ما سجلتش فيها التغذية بتتحسب من البرنامج. لو الباقي عندك مختلف اضغط "الباقي فعلاً".','Days you did not log are estimated from the feeding program. If your real stock differs, tap "Actual left".')}</p>
     ${low.length ? `<div class="v2-alert bad">⚠️ ${L('قرّب يخلص (أقل من أسبوع)','Running low (under a week)')}: ${low.join('، ')}</div>` : ''}
@@ -6422,6 +6434,7 @@ function hsCalc(c){
   const stock = computeStock(), p = state.feasibility.params || {};
   const price = s => { const r = stock.find(x=>x.sub===s); if(r && r.kgPrice) return r.kgPrice;
     if(s==='علف مركز') return (parseFloat(p.concentratePrice)||0)/1000; if(s==='تبن') return (parseFloat(p.roughagePrice)||0)/1000; return 0; };
+  const ratios = {}; FEED_KEYS.forEach(k=>{ const q = feedRatio(k.sub); if(q!==null) ratios[k.sub] = q; });
   const futKg = {}; let finalW = 0, futOtherDays = 0, paid = 0;
   const marks = {60:0, 120:0}; marks[N] = 0;
   act.forEach(a=>{
@@ -6430,12 +6443,13 @@ function hsCalc(c){
     const lw = latestWeightOf(a), r = (perfById[a.id] && perfById[a.id].rate > 0 && !c.adg) ? perfById[a.id].rate : adg;
     const base = lw ? {t: dBetween(a.purchaseDate, lw.date), w: lw.weight} : {t:0, w:pw};
     const wAt = t => base.w + r * (t - base.t);
-    for(let t = Math.min(own, N); t < N; t++){ const row = lookupFeedingProgram(wAt(t)); if(row) FEED_KEYS.forEach(k=>{ futKg[k.sub] = (futKg[k.sub]||0) + (row[k.key]||0)/(k.div||1); }); }
+    for(let t = Math.min(own, N); t < N; t++){ const dd = a.purchaseDate ? addDay(a.purchaseDate, t) : today, pl = planOn(dd), row = lookupFeedingProgram(wAt(t));
+      if(pl) Object.keys(pl.perHead).forEach(k=>{ if(pl.perHead[k] !== '') futKg[k] = (futKg[k]||0) + (parseFloat(pl.perHead[k])||0); });
+      if(row) FEED_KEYS.forEach(k=>{ if(pl && pl.perHead[k.sub] !== undefined && pl.perHead[k.sub] !== '') return; futKg[k.sub] = (futKg[k.sub]||0) + (row[k.key]||0)/(k.div||1) * (ratios[k.sub]||1); }); }
     futOtherDays += Math.max(0, N - own);
     Object.keys(marks).forEach(m=> marks[m] += wAt(+m));
     finalW += wAt(N);
   });
-  const ratios = {}; Object.keys(futKg).forEach(k=>{ const q = feedRatio(k); if(q!==null){ ratios[k] = q; futKg[k] *= q; } });
   let futFeed = Object.keys(futKg).map(s=>{ const r = stock.find(x=>x.sub===s), need = Math.max(0, futKg[s] - (r ? r.left : 0)); return {s, kg: need, cost: need * price(s)}; }).filter(x=>x.kg>0);
   const noPrice = futFeed.filter(x=>!x.cost).map(x=>x.s);
   futFeed = futFeed.filter(x=>x.cost>0);
@@ -6565,6 +6579,37 @@ function navGoBack(){
 window.addEventListener('scroll', ()=>{ if(navCur) navCur.y = window.scrollY; }, {passive:true});
 window.addEventListener('popstate', ()=>{ navGoBack(); });
 { const _render = render; render = function(){ const r = _render.apply(this, arguments); navTrack(); return r; }; }
+
+function feedPlanHtml(){
+  const today = localToday(), items = fedItems(), plans = feedPlans().filter(p=> planEnd(p) >= today);
+  if(!items.length) return '';
+  const open = (uiPrefs.homeOpen||{}).plan || !plans.length && false;
+  const cur = planOn(today);
+  return `<details class="fold card hc fp-card" data-fp-fold ${open?'open':''}>
+    <summary><span><b>${L('عليقة ثابتة','Fixed ration')}</b><small>${cur ? L(`شغالة لحد ${planEnd(cur)} · فاضل ${dBetween(today, planEnd(cur))+1} يوم`, `Active until ${planEnd(cur)} · ${dBetween(today, planEnd(cur))+1} days left`) : L('كجم للرأس في اليوم لمدة كام يوم — بتتخصم لوحدها','kg per head per day for N days — deducted automatically')}</small></span><i class="chev"></i></summary>
+    <div class="fold-b">
+      ${plans.map(p=>`<div class="fl-r"><span>${p.start} → ${planEnd(p)}</span><span class="muted">${Object.keys(p.perHead).filter(k=>p.perHead[k]!=='').map(k=>`${k} ${fmt(parseFloat(p.perHead[k])||0,1)} ${L('كجم/رأس','kg/head')}`).join(' · ')}</span>
+        <button class="btn secondary small" type="button" data-fp-del="${p.id}" title="${L('حذف','Delete')}">✕</button></div>`).join('')}
+      <div class="form-grid" style="margin-top:10px">
+        <div><label>${L('من يوم','From')}</label><input type="date" data-fp-start value="${today}"></div>
+        <div><label>${L('لمدة (يوم)','For (days)')}</label><input type="number" min="1" data-fp-days value="70"></div>
+        ${items.map(s=>`<div><label>${s} (${L('كجم للرأس','kg per head')})</label><input type="number" min="0" step="any" data-fp-sub="${edAttr(s)}" placeholder="${L('فاضي = حسب البرنامج','empty = program')}"></div>`).join('')}
+      </div>
+      <button class="btn primary" type="button" data-fp-save style="margin-top:10px">${L('حفظ العليقة','Save ration')}</button>
+    </div></details>`;
+}
+document.addEventListener('toggle', e=>{ if(e.target.matches && e.target.matches('[data-fp-fold]')){ uiPrefs.homeOpen = Object.assign({}, uiPrefs.homeOpen, {plan: e.target.open}); saveUiPrefs(); } }, true);
+document.addEventListener('click', async e=>{
+  if(e.target.closest('[data-fp-save]')){
+    const box = e.target.closest('.fp-card'), start = box.querySelector('[data-fp-start]').value || localToday(), days = parseInt(box.querySelector('[data-fp-days]').value) || 0, perHead = {};
+    box.querySelectorAll('[data-fp-sub]').forEach(i=>{ if(i.value !== '' && parseFloat(i.value) >= 0) perHead[i.dataset.fpSub] = parseFloat(i.value); });
+    if(!days || !Object.keys(perHead).length){ showToast(L('اكتب المدة وكمية صنف واحد على الأقل','Enter the days and at least one item')); return; }
+    state.config.feedPlans = [...feedPlans(), {id: uid(), start, days, perHead}];
+    await persist('config'); showToast(L('اتحفظت العليقة','Ration saved')); render(); return;
+  }
+  const d = e.target.closest('[data-fp-del]');
+  if(d){ state.config.feedPlans = feedPlans().filter(p=> p.id !== d.dataset.fpDel); await persist('config'); render(); }
+});
 
 loadAll();
 </script>
