@@ -6297,6 +6297,8 @@ document.addEventListener('click', e=>{
 
 // ================= v2g: المخزون بيتحسب لوحده + دراسة القطيع الحالي =================
 const subOf = e => (e.subType||'').trim() || 'غير محدد';
+// الكمية اللي دخلت المخزن: لو خانة "المخزون" فاضية وخانة "المستهلك" مكتوبة، ناخد الأكبر
+const qtyIn = e => Math.max(stockQty(e), consumedQty(e));
 const dBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 86400000));
 // المستهلك: من "تغذية النهارده" لو سجلتها، والأيام اللي ما سجلتهاش من برنامج التغذية،
 // ولو كتبت "الباقي فعلاً" بنبدأ منه
@@ -6320,16 +6322,16 @@ function computeStock(){
   const subs = Array.from(new Set([...feed.map(subOf), ...Object.keys(need)]));
   return subs.map(s=>{
     const ex = feed.filter(e=>subOf(e)===s);
-    const bought = ex.reduce((t,e)=> t + stockQty(e), 0);
+    const bought = ex.reduce((t,e)=> t + qtyIn(e), 0);
     const cost = ex.reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
     const manual = ex.reduce((t,e)=> t + consumedQty(e), 0);
     const daily = need[s] || 0, f = fx[s] && fx[s].date ? fx[s] : null;
     const nowHeads = state.animals.filter(isActiveAnimal).length || 1, perHeadNeed = daily / nowHeads;
     const estBetween = (a, b) => { let t = 0; for(let d = a; d < b; d = addDay(d, 1)) t += perHeadNeed * headsOn(d); return t; };
-    const dates = ex.filter(e=> stockQty(e) > 0 && e.date).map(e=>e.date).sort();
+    const dates = ex.filter(e=> qtyIn(e) > 0 && e.date).map(e=>e.date).sort();
     const start = f ? f.date : dates[0];
     const base = f ? (parseFloat(f.left)||0) : 0;
-    const added = f ? ex.filter(e=> e.date > f.date).reduce((t,e)=> t + stockQty(e), 0) : bought;
+    const added = f ? ex.filter(e=> e.date > f.date).reduce((t,e)=> t + qtyIn(e), 0) : bought;
     let used = 0, how = 'est';
     if(start){
       const planStarts = feedPlans().filter(p=> planEnd(p) >= start && p.perHead[s] !== undefined).map(p=> p.start < start ? start : p.start);
@@ -6359,7 +6361,7 @@ function feedRatio(s){
   return days.reduce((t,d)=> t + (parseFloat(log[d][s])||0), 0) / (daily * days.length);
 }
 function fedItems(){
-  const bought = Array.from(new Set(state.expenses.filter(e=>e.category==='علف' && stockQty(e)>0).map(subOf)));
+  const bought = Array.from(new Set(state.expenses.filter(e=>e.category==='علف' && qtyIn(e)>0).map(subOf)));
   return bought.length ? bought : Object.keys(herdDailyNeed());
 }
 function feedTodayHtml(){
@@ -6670,6 +6672,7 @@ function herdKpis(){
   const stock = computeStock();
   // تحويل العلف = العلف المركز اللي اتأكل فعلاً بس (مش التبن والدريس، ومش المشترى كله)
   const feedKg = share * stock.filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.used, 0);
+  const allKg = share * stock.reduce((t,r)=> t + r.used, 0);
   const feedCost = share * stock.reduce((t,r)=> t + r.used * (r.kgPrice || 0), 0);
   const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
   const other = share * state.expenses.filter(e=> e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
@@ -6677,7 +6680,7 @@ function herdKpis(){
   const adg = rates.length ? rates.reduce((a,b)=>a+b,0)/rates.length : null;
   const mp = getLatestMarketPrice(), sell = mp ? parseFloat(mp.pricePerKg) : parseFloat((state.feasibility.params||{}).sellPricePerKg) || 0;
   const dead = cyc.filter(a=>a.status==='نافق').length;
-  return {adg, fcr: gain > 0 && feedKg > 0 ? feedKg/gain : null, cog: gain > 0 ? (feedCost + other)/gain : null, sell,
+  return {adg, fcr: gain > 0 && feedKg > 0 ? feedKg/gain : null, fcrAll: gain > 0 && allKg > 0 ? allKg/gain : null, gain, concKg: feedKg, cog: gain > 0 ? (feedCost + other)/gain : null, sell,
     mort: cyc.length ? dead/cyc.length*100 : 0, dead, total: cyc.length, weighed};
 }
 function benchCard(){
@@ -6688,7 +6691,8 @@ function benchCard(){
   return `<div class="card hc bench"><div class="hc-h"><h3>${L('قطيعك مقارنة بالمعدلات العالمية','Your herd vs world benchmarks')}</h3></div>
     <div class="table-scroll"><table class="v2t"><thead><tr><th></th><th>${L('عندك','Yours')}</th><th></th><th>${L('المعدل','Benchmark')}</th></tr></thead><tbody>
       ${row(L('الزيادة اليومية','Daily gain'), k.adg!==null ? fmt(k.adg,2)+' '+L('كجم','kg') : '-', lv(k.adg, 1.2, 0.9), L('1.2–1.5 كجم','1.2–1.5 kg'))}
-      ${row(L('تحويل العلف','Feed conversion'), k.fcr!==null ? fmt(k.fcr,1)+' '+L('كجم علف/كجم','kg feed/kg') : '-', lv(k.fcr, 8, 10, true), L('6–8 كجم علف مركز لكل كيلو زيادة','6–8 kg feed per kg gain'))}
+      ${row(L('تحويل العلف (كل العلف)','Feed conversion (all feed)'), k.fcrAll!==null ? fmt(k.fcrAll,1)+' '+L('كجم علف/كجم','kg feed/kg') : '-', lv(k.fcrAll, 8, 10, true), L('6–8 كجم علف لكل كيلو زيادة','6–8 kg feed per kg gain'))}
+      ${row(L('تحويل العلف المركز','Concentrate conversion'), k.fcr!==null ? fmt(k.fcr,1)+' '+L('كجم مركز/كجم','kg conc./kg') : '-', null, L('للمتابعة: كل ما يقل أحسن','Track it: lower is better'))}
       ${row(L('تكلفة الكيلو الزيادة','Cost per kg gain'), k.cog!==null ? fmt(k.cog,0)+' '+L('ج','EGP') : '-', k.cog===null || !k.sell ? null : (k.cog <= k.sell*0.7 ? 2 : k.cog < k.sell ? 1 : 0), L(`أقل من سعر البيع (${fmt(k.sell,0)} ج)`, `Below the sale price (${fmt(k.sell,0)} EGP)`))}
     </tbody></table></div>
     <p class="muted" style="margin:6px 0 0">${L('تكلفة الكيلو الزيادة = (العلف اللي اتاكل + بيطري ومصاريف تانية) ÷ الكيلوهات اللي زادت. لو أعلى من سعر البيع يبقى كل يوم تسمين زيادة بيخسرك.','Cost per kg gain = (feed eaten + vet and other costs) ÷ kg gained. If it is above the sale price, every extra fattening day loses money.')}</p>
@@ -6802,10 +6806,10 @@ function homeMiniKpis(){
   let k = null; try{ k = herdKpis(); }catch(e){}
   if(!k) return '';
   const cogCls = k.cog===null ? '' : (k.sell && k.cog < k.sell ? 'good' : 'bad');
-  const fcrCls = k.fcr===null ? '' : k.fcr <= 8 ? 'good' : 'bad';
+  const fcrCls = '';
   return `<div class="kpi-row mini-k" data-tab="performance" role="button">
     ${kpi(L('تكلفة الكيلو الزيادة','Cost per kg gain'), k.cog!==null ? fmt(k.cog,0)+' '+L('ج','EGP') : '-', cogCls)}
-    ${kpi(L('تحويل العلف','Feed conversion'), k.fcr!==null ? fmt(k.fcr,1)+' '+L('كجم علف/كجم','kg feed/kg') : '-', fcrCls)}
+    ${kpi(L('تحويل العلف المركز','Concentrate conversion'), k.fcr!==null ? fmt(k.fcr,2) : '-', fcrCls)}
   </div>`;
 }
 
