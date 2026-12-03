@@ -6492,16 +6492,20 @@ function hsCalc(c){
   // النافق في الدورة دي خسارة: تمن شراه بيتحسب على القطيع الحالي
   const deadA = state.animals.filter(a=> a.status==='نافق' && (!a.purchaseDate || a.purchaseDate >= addDay(cStart, -30)));
   const deadPaid = deadA.reduce((t,a)=> t + (parseFloat(a.purchasePrice)||0), 0), deadN = deadA.length;
-  const share = activeShare(cStart);
+  // اللي اتباع في الدورة دي: تمن شراه وأكله داخلين في التكلفة، وتمن بيعه داخل في الإيراد
+  const soldA = state.animals.filter(a=> a.status==='مباع' && a.purchaseDate && a.purchaseDate >= addDay(cStart, -30));
+  const soldPaid = soldA.reduce((t,a)=> t + (parseFloat(a.purchasePrice)||0), 0), soldN = soldA.length;
+  const soldRev = soldA.reduce((t,a)=> t + state.sales.filter(s=>s.animalId===a.id).reduce((u,s)=> u + (parseFloat(s.salePrice)||0), 0), 0);
+  const share = cycleShare(cStart);
   const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
   const feedSpent = share * state.expenses.filter(e=>e.category==='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
   const otherSpent = share * state.expenses.filter(e=>e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
   const futFeedCost = futFeed.reduce((t,x)=>t+x.cost,0), futOther = otherMonth / 30 * futOtherDays;
   const leftover = share * stock.reduce((t,r)=> t + Math.max(0, r.left - (futKg[r.sub]||0)) * (r.kgPrice||0), 0);
-  const cost = paid + deadPaid + feedSpent + futFeedCost + otherSpent + futOther - leftover, revenue = finalW * sell, profit = revenue - cost;
+  const cost = paid + deadPaid + soldPaid + feedSpent + futFeedCost + otherSpent + futOther - leftover, saleNow = finalW * sell, revenue = saleNow + soldRev, profit = revenue - cost;
   const start = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0];
-  return {share, n, N, adg, sell, otherMonth, paid, deadPaid, deadN, feedSpent, leftover, futFeed, futFeedCost, otherSpent, futOther, cost, revenue, profit, finalW,
-    ratios, noPrice, roi: cost>0 ? profit/cost*100 : 0, be: finalW>0 ? cost/finalW : 0, elapsed: start ? dBetween(start, today) : 0, marks, d};
+  return {share, n, N, adg, sell, otherMonth, paid, deadPaid, deadN, soldPaid, soldN, soldRev, saleNow, feedSpent, leftover, futFeed, futFeedCost, otherSpent, futOther, cost, revenue, profit, finalW,
+    ratios, noPrice, roi: cost>0 ? profit/cost*100 : 0, be: finalW>0 ? (cost - soldRev)/finalW : 0, elapsed: start ? dBetween(start, today) : 0, marks, d};
 }
 function renderHerdStudy(){
   const c = hsCfg(), r = hsCalc(c), d = r.d;
@@ -6518,13 +6522,14 @@ function renderHerdStudy(){
     </div>
     <div class="kpi-row k3" style="margin-top:14px">
       ${kpi(L('متوسط الوزن في الآخر','Avg final weight'), fmt(r.finalW/r.n,0)+' '+L('كجم','kg'))}
-      ${kpi(L('البيع المتوقع','Expected sale'), money0(r.revenue))}
+      ${kpi(L('البيع المتوقع','Expected sale'), money0(r.revenue) + (r.soldRev ? `<small class="muted" style="display:block;font-size:11px">${L(`منهم ${money0(r.soldRev)} اتباع خلاص`, `incl. ${money0(r.soldRev)} already sold`)}</small>` : ''))}
       ${kpi(r.profit>=0 ? L('المكسب','Profit') : L('الخسارة','Loss'), `${money0(Math.abs(r.profit))} · ${fmt(r.roi,1)}%`, r.profit>=0?'good':'bad')}
     </div>
     <div class="table-scroll"><table class="v2t"><tbody>
       ${line(L(`شراء العجول (${r.n} رأس)`, `Animal purchase (${r.n} head)`), r.paid)}
       ${r.deadPaid ? line(L(`نافق — خسارة (${r.deadN} رأس)`, `Dead — loss (${r.deadN} head)`), r.deadPaid, 'bad') : ''}
-      ${r.deadPaid ? `<tr class="pc-net"><td>&nbsp;&nbsp;${L('إجمالي تمن العجول','Total animal cost')}</td><td>${money0(r.paid + r.deadPaid)}</td></tr>` : ''}
+      ${r.soldPaid ? line(L(`اتباع بدري (${r.soldN} رأس) — تمن شراه`, `Sold early (${r.soldN} head) — purchase`), r.soldPaid) : ''}
+      ${(r.deadPaid || r.soldPaid) ? `<tr class="pc-net"><td>&nbsp;&nbsp;${L('إجمالي تمن العجول','Total animal cost')}</td><td>${money0(r.paid + r.deadPaid + r.soldPaid)}</td></tr>` : ''}
       ${line(L('علف اتصرف لحد النهاردة','Feed spent so far'), r.feedSpent)}
       ${line(L('علف لسه هيتشتري','Feed still to buy'), r.futFeedCost)}
       ${r.futFeed.map(x=>`<tr class="pc-net"><td>&nbsp;&nbsp;${x.s}: ${fmt(x.kg/1000,1)} ${L('طن','t')}</td><td>${money0(x.cost)}</td></tr>`).join('')}
@@ -6954,6 +6959,12 @@ async function fixBuyTotal(){
   }catch(e){}
 }
 { const _la = loadAll; loadAll = async function(){ const r = await _la.apply(this, arguments); await fixBuyTotal(); return r; }; }
+
+// نصيب الدورة من المصاريف: القطيع الحالي + اللي اتباع منها (النافق من غير تاريخ مش بيتحسب له أيام)
+function cycleShare(from){ const today = localToday(); let all = 0, cur = 0;
+  const inCyc = a => a.purchaseDate && a.purchaseDate >= addDay(from, -30);
+  state.animals.forEach(a=>{ if(!a.purchaseDate) return; const st = a.purchaseDate > from ? a.purchaseDate : from; const ex = isActiveAnimal(a) ? today : String(animalExitDate(a)||'').slice(0,10); if(!ex) return; const d = dBetween(st, ex) + 1; all += d; if(isActiveAnimal(a) || (a.status==='مباع' && inCyc(a))) cur += d; });
+  return all > 0 ? cur/all : 1; }
 
 loadAll();
 </script>
