@@ -6936,19 +6936,24 @@ document.addEventListener('click', async e=>{
   showToast(L(`اتوزع ${money0(diff)} على ${b.length} رأس (${money0(each)} للرأس)`, `Spread ${money0(diff)} over ${b.length} head`)); render();
 });
 
-// تعديل لمرة واحدة: إجمالي شراء الدفعة الحقيقي 607,000 (16 رأس) — الفرق اتوزع بالتساوي على تمن كل رأس
-async function fixBuy607(){
+// تعديل لمرة واحدة: إجمالي شراء الدفعة الحقيقي 676,000 (16 رأس) — الفرق اتوزع بالتساوي على تمن كل رأس
+// (بيشتغل لو الإجمالي 637,000 الأصلي أو 607,000 من التعديل اللي قبله)
+async function fixBuyTotal(){
   try{
-    if(!state.config || state.config.buyAdj607) return;
+    const T = 676000;
+    if(!state.config || state.config.buyAdj676) return;
     const b = cycleBatch(); if(b.length !== 16) return;
     const sum = b.reduce((t,a)=> t + (parseFloat(a.purchasePrice)||0), 0);
-    if(sum === 637000){ b.forEach(a=> a.purchasePrice = String((parseFloat(a.purchasePrice)||0) - 1875)); await persist('animals'); }
-    else if(sum !== 607000) return;
-    state.config.buyAdj607 = true; await persist('config');
-    if(typeof render === 'function') render();
+    if(sum === 637000 || sum === 607000){
+      const diff = T - sum, each = Math.floor(diff / b.length); let extra = diff - each * b.length;
+      b.forEach(a=>{ const add = each + (extra > 0 ? 1 : 0); if(extra > 0) extra--; a.purchasePrice = String((parseFloat(a.purchasePrice)||0) + add); });
+      await persist("animals");
+    } else if(sum !== T) return;
+    state.config.buyAdj676 = true; await persist("config");
+    if(typeof render === "function") render();
   }catch(e){}
 }
-{ const _la = loadAll; loadAll = async function(){ const r = await _la.apply(this, arguments); await fixBuy607(); return r; }; }
+{ const _la = loadAll; loadAll = async function(){ const r = await _la.apply(this, arguments); await fixBuyTotal(); return r; }; }
 
 loadAll();
 </script>
