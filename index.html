@@ -6565,6 +6565,7 @@ function extraScreens(){
   migrateThr();
   tuckGoneAnimals();
   syncReminders();
+  if(activeTab==='feeding'){ const ti = document.getElementById('targetWeightInput'), card = ti && ti.closest('.card'); if(card && !card.querySelector('.nb-card')){ const sg = card.querySelector('.stat-grid'); const box = document.createElement('div'); box.innerHTML = needBuyHtml(); if(box.firstElementChild){ if(sg) sg.after(box.firstElementChild); else card.appendChild(box.firstElementChild); } } }
   { const c1 = document.getElementById('content'); if(c1 && activeTab==='guide' && !c1.querySelector('.rem-card')){ const t = document.createElement('div'); t.innerHTML = remindersCard(); const tip = c1.querySelector('.tip1'); tip ? tip.after(t.firstElementChild) : c1.prepend(t.firstElementChild); } }
   { const c0 = document.getElementById('content'); if(c0 && activeTab==='performance' && !c0.querySelector('.bench')){ const t = document.createElement('div'); t.innerHTML = benchCard(); const el = t.firstElementChild; if(el){ const tip = c0.querySelector('.tip1'); tip ? tip.after(el) : c0.prepend(el); } } }
   const c = document.getElementById('content'); if(!c) return;
@@ -6843,6 +6844,51 @@ function concEatenKg(){ try{ return computeStock().filter(r=> /مركز/.test(r.
 function stockValueNow(){ try{ return computeStock().reduce((t,r)=> t + (r.left||0) * (r.kgPrice||0), 0); }catch(e){ return 0; } }
 { const _sts = computeHerdSellTodayScenario;
   computeHerdSellTodayScenario = function(){ const o = _sts(); if(o.totalPosition !== null){ o.stockValue = stockValueNow(); o.totalPosition += o.stockValue; } return o; }; }
+
+// ---------- العلف المطلوب لحد الوزن المستهدف ----------
+// من النهارده (مش من يوم آخر وزنة)، بالعليقة الثابتة في أيامها، وبعدها البرنامج × أكلك الفعلي لو مسجل
+{ const _fnt = computeFeedNeedToTarget;
+  computeFeedNeedToTarget = function(targetWeightKg){
+    const base = _fnt(targetWeightKg), today = localToday(), perf = computePerformance();
+    const KEY = {'علف مركز':'concKg','تبن':'strawKg','دريس':'hayKg','ردة':'branKg'};
+    const ratios = {}; FEED_KEYS.forEach(k=>{ const q = feedRatio(k.sub); if(q!==null) ratios[k.sub] = q; });
+    const results = base.results.map(r=>{
+      if(r.w0 === null || r.reached || r.unreachable) return r;
+      const p = perf.find(x=> x.animal.id === r.animal.id), rate = p && p.rate > 0 ? p.rate : (herdAvgDailyGain(perf) || 0);
+      if(!(rate > 0)) return r;
+      const lastD = r.lastWeightDate ? String(r.lastWeightDate).slice(0,10) : today;
+      let w = r.w0 + rate * Math.max(0, dBetween(lastD, today));
+      if(w >= targetWeightKg) return Object.assign({}, r, {days:0, concKg:0, strawKg:0, hayKg:0, branKg:0, molassesKg:0, fillerKg:0, reached:true});
+      const kg = {concKg:0, strawKg:0, hayKg:0, branKg:0, molassesKg:0}; let d = 0;
+      while(w < targetWeightKg && d < 500){
+        const day = addDay(today, d), pl = planOn(day), row = lookupFeedingProgram(Math.min(w, targetWeightKg));
+        FEED_KEYS.forEach(k=>{
+          const key = KEY[k.sub] || (k.sub === 'مولاس' ? 'molassesKg' : null); if(!key) return;
+          if(pl && pl.perHead[k.sub] !== undefined && pl.perHead[k.sub] !== ''){ kg[key] += parseFloat(pl.perHead[k.sub]) || 0; return; }
+          if(row) kg[key] += (row[k.key] || 0) / (k.div || 1) * (ratios[k.sub] || 1);
+        });
+        d++; w += rate;
+      }
+      return Object.assign({}, r, kg, {fillerKg: kg.strawKg + kg.hayKg + kg.branKg, days: d, fromToday: true});
+    });
+    const valid = results.filter(r=> r.days !== null && r.days !== undefined);
+    const sum = k => valid.reduce((t,r)=> t + (r[k] || 0), 0);
+    const totals = Object.assign({}, base.totals, {totalConcKg: sum('concKg'), totalStrawKg: sum('strawKg'), totalHayKg: sum('hayKg'), totalBranKg: sum('branKg'), totalMolassesKg: sum('molassesKg'), totalFillerKg: sum('fillerKg'), maxDays: valid.length ? Math.max(...valid.map(r=>r.days)) : null});
+    return Object.assign({}, base, {results, totals});
+  }; }
+// جدول صغير: المطلوب / في المخزن / محتاج تشتري
+function needBuyHtml(){
+  const t = parseFloat(state.config.targetWeightKg); if(!t) return '';
+  const f = computeFeedNeedToTarget(t), st = computeStock();
+  const items = [['علف مركز','totalConcKg'],['تبن','totalStrawKg'],['دريس','totalHayKg'],['ردة','totalBranKg']];
+  let tot = 0;
+  const rows = items.map(([s,k])=>{ const need = f.totals[k] || 0, r = st.find(x=>x.sub===s) || {}, have = r.left || 0, buy = Math.max(0, need - have), c = buy * (r.kgPrice || 0); tot += c;
+    return `<tr><td>${s}</td><td>${fmt(need/1000,1)}</td><td>${fmt(have/1000,1)}</td><td><b>${fmt(buy/1000,1)}</b></td><td>${r.kgPrice ? money0(c) : '-'}</td></tr>`; }).join('');
+  return `<div class="nb-card" style="margin-top:12px"><h3 style="margin:0 0 6px">${L('محتاج تشتري كام لحد الوزن المستهدف','How much to buy to reach the target')}</h3>
+    <div class="table-scroll"><table class="v2t"><thead><tr><th></th><th>${L('المطلوب (طن)','Needed (t)')}</th><th>${L('في المخزن (طن)','In stock (t)')}</th><th>${L('محتاج تشتري (طن)','To buy (t)')}</th><th>${L('تكلفة تقريبية','Approx. cost')}</th></tr></thead>
+    <tbody>${rows}<tr class="vx-tot"><td colspan="4"><b>${L('الإجمالي','Total')}</b></td><td><b>${money0(tot)}</b></td></tr></tbody></table></div>
+    <p class="muted" style="margin:6px 0 0">${L(`من النهارده لحد ما كل عجل يوصل ${fmt(t,0)} كجم بمعدل زيادته الفعلي (أطول مدة ${f.totals.maxDays ?? '-'} يوم). أيام العليقة الثابتة بكمياتها، وبعدها برنامج التغذية. التكلفة بسعر آخر شراء.`, `From today until each animal reaches ${fmt(t,0)} kg at its real gain rate (longest ${f.totals.maxDays ?? '-'} days). Fixed-ration days use its amounts, then the feeding program. Cost at your past purchase prices.`)}</p></div>`;
+}
 
 loadAll();
 </script>
