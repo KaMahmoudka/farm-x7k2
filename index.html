@@ -6817,7 +6817,7 @@ function homeFeedCard(where){
   return `<details class="fold home-fold hf-card hf-${where}" data-home-fold="feed" ${open?'open':''}>
     <summary><span><b>${L('تغذية النهارده',"Today's feeding")}</b></span><span class="hf-mini">${v.items.map(feedIcon).join('')}</span>${st}<i class="chev"></i></summary>
     <div class="fold-b">
-      <div class="hf-items">${v.items.map(s=>`<label class="hf-i">${feedIcon(s)}<span>${s}</span><input type="number" min="0" step="any" data-hf-sub="${edAttr(s)}" value="${v.val(s)}"><small>${L('كجم','kg')}</small></label>`).join('')}</div>
+      <div class="hf-items">${v.items.map(s=>`<label class="hf-i">${feedIcon(s)}<span>${s}${openStop(s) ? ` <small class="muted">(${L('واقف','stopped')})</small>` : ''}</span><input type="number" min="0" step="any" data-hf-sub="${edAttr(s)}" value="${v.val(s)}"><small>${L('كجم','kg')}</small></label>`).join('')}</div>
       <div class="hf-act"><button class="btn primary small" type="button" data-hf-save>${v.done ? L('تحديث','Update') : '✓ ' + L('اتأكلت','Fed')}</button>
         <button class="btn secondary small" type="button" data-tab="inventory">${L('المخزون','Stock')}</button></div>
     </div></details>`;
@@ -6968,23 +6968,36 @@ function cycleShare(from){ const today = localToday(); let all = 0, cur = 0;
 
 // أصناف وقفتها (من تاريخ معين) — بتبقى صفر في التغذية والمخزون والحسابات الجاية
 function feedStops(){ return (state.config && state.config.feedStop) || {}; }
-function stoppedOn(s, d){ const x = feedStops()[s]; return !!x && d >= x; }
+function stopRanges(s){ const x = feedStops()[s]; if(!x) return []; return typeof x === 'string' ? [{from:x}] : x; }
+function stoppedOn(s, d){ return stopRanges(s).some(r=> d >= r.from && (!r.to || d < r.to)); }
+function openStop(s){ return stopRanges(s).find(r=> !r.to) || null; }
+function resumeFeed(s, d){ const rs = stopRanges(s).map(r=> Object.assign({}, r)), o = rs.find(r=> !r.to); if(!o) return false;
+  if(d <= o.from) rs.splice(rs.indexOf(o), 1); else o.to = d;
+  state.config.feedStop = Object.assign({}, feedStops(), {[s]: rs}); if(!rs.length) delete state.config.feedStop[s]; return true; }
 { const _pk = planKg; planKg = function(d, s){ return stoppedOn(s, d) ? 0 : _pk(d, s); }; }
-{ const _fi = fedItems; fedItems = function(){ const t = localToday(); return _fi().filter(s=> !stoppedOn(s, t)); }; }
-function stopBtn(s){ const x = feedStops()[s];
+function stopBtn(s){ const o = openStop(s), x = o && o.from;
   return x ? `<br><small class="muted">${L(`واقف من ${x}`, `stopped since ${x}`)}</small> <button class="btn secondary small" type="button" data-feed-resume="${edAttr(s)}">${L('رجّعته','Resume')}</button>`
            : `<br><button class="btn secondary small" type="button" data-feed-stop="${edAttr(s)}">${L('وقفته','Stopped')}</button>`; }
 document.addEventListener('click', async e=>{
   const st = e.target.closest('[data-feed-stop]'), rs = e.target.closest('[data-feed-resume]'); if(!st && !rs) return;
   const f = Object.assign({}, feedStops());
-  if(st){ const d = prompt(L('وقفته من يوم إيه؟ (YYYY-MM-DD)','Stopped since (YYYY-MM-DD)'), localToday()); if(!d || !/^d{4}-d{2}-d{2}$/.test(d)) return; f[st.dataset.feedStop] = d; }
-  else delete f[rs.dataset.feedResume];
-  state.config.feedStop = f; await persist('config'); render();
+  if(st){ const d = prompt(L('وقفته من يوم إيه؟ (YYYY-MM-DD)','Stopped since (YYYY-MM-DD)'), localToday()); if(!d || !/^d{4}-d{2}-d{2}$/.test(d)) return; f[st.dataset.feedStop] = [...stopRanges(st.dataset.feedStop), {from:d}]; state.config.feedStop = f; }
+  else resumeFeed(rs.dataset.feedResume, localToday());
+  await persist('config'); render();
 });
 // مرة واحدة: الدريس واقف من 10 أكتوبر 2026 (الردة لسه شغالة)
 { const _la2 = loadAll; loadAll = async function(){ const r = await _la2.apply(this, arguments);
   try{ if(state.config && !state.config.hayStopInit){ const f = Object.assign({}, feedStops()); if(!f['دريس']) f['دريس'] = '2026-10-10'; state.config.feedStop = f; state.config.hayStopInit = true; await persist('config'); render(); } }catch(e){}
   return r; }; }
+
+// لو كتبت كمية لصنف واقف وسجلت — يرجع يتحسب من اليوم ده
+document.addEventListener('click', e=>{
+  const hb = e.target.closest('[data-hf-save]'), fb = e.target.closest('[data-fl-save]'); if(!hb && !fb) return;
+  const box = hb ? hb.closest('.hf-card') : fb.closest('.fl-card'); if(!box) return;
+  const date = fb ? (box.querySelector('[data-fl-date]').value || localToday()) : localToday();
+  box.querySelectorAll(hb ? '[data-hf-sub]' : '[data-fl-sub]').forEach(i=>{ const s = hb ? i.dataset.hfSub : i.dataset.flSub;
+    if(parseFloat(i.value) > 0 && openStop(s) && date >= openStop(s).from) resumeFeed(s, date); });
+}, true);
 
 loadAll();
 </script>
