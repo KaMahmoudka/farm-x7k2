@@ -1231,6 +1231,7 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .home-main .kpi-row.mini-k .kpi-v{font-size:16px !important;margin-top:2px}
 .home-main .kpi-row.mini-k .kpi{display:flex;align-items:center;justify-content:space-between;gap:6px}.home-main .kpi-row.mini-k .kpi-v{margin:0}
 #loadStatus{display:none !important}
+.mini-asof{font-size:11px;margin:-6px 4px 10px}
 
 </style>
 </head>
@@ -6673,18 +6674,33 @@ function herdKpis(){
   let gain = 0, weighed = 0;
   cyc.forEach(a=>{ const lw = latestWeightOf(a), pw = parseFloat(a.purchaseWeight)||0; if(lw && pw){ gain += Math.max(0, lw.weight - pw); weighed++; } });
   const stock = computeStock();
+  // العلف والمصاريف لحد يوم آخر وزنة بس — عشان يتقابلوا مع الزيادة اللي اتقاست
+  const asOf = act.map(a=> (latestWeightOf(a)||{}).date).filter(Boolean).map(d=> String(d).slice(0,10)).sort().pop() || localToday();
+  const eatenTo = r => r.eaten - eatenAfter(r.sub, asOf);
   // تحويل العلف = العلف المركز اللي اتأكل فعلاً بس (مش التبن والدريس، ومش المشترى كله)
-  const feedKg = share * stock.filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + r.eaten, 0);
-  const allKg = share * stock.reduce((t,r)=> t + r.eaten, 0);
-  const feedCost = share * stock.reduce((t,r)=> t + r.eaten * (r.kgPrice || 0), 0);
-  const inCyc = e => !e.date || e.date >= addDay(cStart, -7);
-  const other = share * (state.expenses.filter(e=> e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0) + stock.filter(r=> !r.bought && r.cost > 0).reduce((t,r)=> t + r.cost, 0));
+  const feedKg = share * stock.filter(r=> /مركز/.test(r.sub)).reduce((t,r)=> t + Math.max(0, eatenTo(r)), 0);
+  const allKg = share * stock.reduce((t,r)=> t + Math.max(0, eatenTo(r)), 0);
+  const feedCost = share * stock.reduce((t,r)=> t + Math.max(0, eatenTo(r)) * (r.kgPrice || 0), 0);
+  const inCyc = e => (!e.date || e.date >= addDay(cStart, -7)) && (!e.date || e.date <= asOf);
+  const noKg = new Set(stock.filter(r=> !r.bought).map(r=> r.sub));
+  const other = share * (state.expenses.filter(e=> e.category!=='علف' && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0) + state.expenses.filter(e=> e.category==='علف' && noKg.has(subOf(e)) && inCyc(e)).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0));
   const rates = computePerformance().filter(x=> isActiveAnimal(x.animal) && x.rate > 0).map(x=>x.rate);
   const adg = rates.length ? rates.reduce((a,b)=>a+b,0)/rates.length : null;
   const mp = getLatestMarketPrice(), sell = mp ? parseFloat(mp.pricePerKg) : parseFloat((state.feasibility.params||{}).sellPricePerKg) || 0;
   const dead = cyc.filter(a=>a.status==='نافق').length;
   return {adg, fcr: gain > 0 && feedKg > 0 ? feedKg/gain : null, fcrAll: gain > 0 && allKg > 0 ? allKg/gain : null, gain, concKg: feedKg, cog: gain > 0 ? (feedCost + other)/gain : null, sell,
-    mort: cyc.length ? dead/cyc.length*100 : 0, dead, total: cyc.length, weighed};
+    mort: cyc.length ? dead/cyc.length*100 : 0, dead, total: cyc.length, weighed, asOf};
+}
+// اللي اتأكل من صنف s بعد يوم d لحد النهارده (نفس قاعدة المخزون: المسجل > العليقة الثابتة > البرنامج)
+function eatenAfter(s, d){
+  const today = localToday(), log = feedLog(), nowHeads = state.animals.filter(isActiveAnimal).length || 1, per = (herdDailyNeed()[s] || 0) / nowHeads;
+  let t = 0;
+  for(let x = addDay(d, 1); x <= today; x = addDay(x, 1)){
+    if(log[x] && log[x][s] !== undefined){ t += parseFloat(log[x][s]) || 0; continue; }
+    const pk = planKg(x, s); if(pk !== null){ t += pk; continue; }
+    if(x < today) t += per * headsOn(x);
+  }
+  return t;
 }
 function benchCard(){
   const k = herdKpis(); if(!k) return '';
@@ -6814,7 +6830,7 @@ function homeMiniKpis(){
   return `<div class="kpi-row mini-k" data-tab="performance" role="button">
     ${kpi(L('تكلفة الكيلو الزيادة','Cost per kg gain'), k.cog!==null ? fmt(k.cog,0)+' '+L('ج','EGP') : '-', cogCls)}
     ${kpi(L('تحويل العلف المركز','Concentrate conversion'), k.fcr!==null ? fmt(k.fcr,2) : '-', fcrCls)}
-  </div>`;
+  </div>${k.asOf ? `<div class="mini-asof muted">${L(`محسوبين لحد وزنة ${k.asOf}`, `Calculated up to the ${k.asOf} weighing`)}</div>` : ''}`;
 }
 
 // العلف المركز اللي اتأكل فعلاً (من التغذية المسجلة / العليقة الثابتة / البرنامج) — مش اللي اتشترى
