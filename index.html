@@ -3098,6 +3098,7 @@ function render(){
   if(activeTab === "scale") c.innerHTML = renderScale();
   if(activeTab === "home") c.innerHTML = renderHome() + homeMoreFold();
   if(activeTab === "partner") c.innerHTML = renderPartner();
+  if(activeTab === "cycle") c.innerHTML = renderHerdStudy();
   if(activeTab === "money") c.innerHTML = renderMoney();
   if(activeTab === "session") c.innerHTML = sesMode==='one' ? renderSessionOne() : renderSession();
   if(activeTab === "inventory") c.innerHTML = renderInventory();
@@ -6888,6 +6889,23 @@ function needBuyHtml(){
     <div class="table-scroll"><table class="v2t"><thead><tr><th></th><th>${L('المطلوب (طن)','Needed (t)')}</th><th>${L('في المخزن (طن)','In stock (t)')}</th><th>${L('محتاج تشتري (طن)','To buy (t)')}</th><th>${L('تكلفة تقريبية','Approx. cost')}</th></tr></thead>
     <tbody>${rows}<tr class="vx-tot"><td colspan="4"><b>${L('الإجمالي','Total')}</b></td><td><b>${money0(tot)}</b></td></tr></tbody></table></div>
     <p class="muted" style="margin:6px 0 0">${L(`من النهارده لحد ما كل عجل يوصل ${fmt(t,0)} كجم بمعدل زيادته الفعلي (أطول مدة ${f.totals.maxDays ?? '-'} يوم). أيام العليقة الثابتة بكمياتها، وبعدها برنامج التغذية. التكلفة بسعر آخر شراء.`, `From today until each animal reaches ${fmt(t,0)} kg at its real gain rate (longest ${f.totals.maxDays ?? '-'} days). Fixed-ration days use its amounts, then the feeding program. Cost at your past purchase prices.`)}</p></div>`;
+}
+
+// ---------- "موقف الدورة": دراسة القطيع الحالي في قسم لوحدها في القايمة الرئيسية ----------
+ICONS.cycle = '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/>';
+TABS.push({id:'cycle', label:'موقف الدورة', labelEn:'Cycle status'});
+SHORT.cycle = 'موقف الدورة';
+GROUPS.splice(1, 0, {id:'cycle', label:'الدورة', labelEn:'Cycle', icon:'cycle', tabs:['cycle'], _all:['cycle']});
+applyHiddenTabs();
+Object.assign(I18N_EN, {'موقف الدورة':'Cycle status', 'الدورة':'Cycle'});
+TIPS.cycle = ['هنا دورتك الحقيقية: اللي اتدفع واتصرف لحد النهارده، ووزن العجول وفلوسهم آخر الدورة بأوزانك ومعدل زيادتك. غيّر عدد الأيام أو سعر البيع وشوف المكسب.', 'Your real cycle: what you paid and spent so far, and the expected weight and money at the end, from your own weights and gain. Change the days or sale price to see the profit.'];
+TIPS.home = ['دي نظرة سريعة على المزرعة. مكسبك لآخر الدورة في قسم "الدورة".', 'A quick look at the farm. Your end-of-cycle profit is in the "Cycle" section.'];
+TIPS.feasibility = ['دراسة الجدوى والمشاركة للتخطيط قبل ما تشتري. موقف القطيع الحالي في قسم "الدورة".', 'Feasibility and partnership are for planning before buying. Your current herd is in the "Cycle" section.'];
+function feasPage(){
+  const v = uiPrefs.feasView === 'partner' ? 'partner' : 'feas';
+  const b = (k, l) => `<button type="button" class="${v===k?'on':''}" data-feas-view="${k}">${l}</button>`;
+  return `<div class="seg-sw">${b('feas', L('دراسة الجدوى','Feasibility'))}${b('partner', L('حساب المشاركة','Partnership'))}</div>`
+    + (v==='partner' ? renderPartner() : renderPlanVsActual() + renderFeasibility());
 }
 
 loadAll();
