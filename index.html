@@ -1232,6 +1232,7 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .home-main .kpi-row.mini-k .kpi{display:flex;align-items:center;justify-content:space-between;gap:6px}.home-main .kpi-row.mini-k .kpi-v{margin:0}
 #loadStatus{display:none !important}
 .mini-asof{font-size:11px;margin:-6px 4px 10px}
+.hf-rec{display:block;font-size:11px;color:var(--accent,#2e7d32);font-weight:600;margin-top:1px}
 
 </style>
 </head>
@@ -6817,7 +6818,7 @@ function homeFeedCard(where){
   return `<details class="fold home-fold hf-card hf-${where}" data-home-fold="feed" ${open?'open':''}>
     <summary><span><b>${L('تغذية النهارده',"Today's feeding")}</b></span><span class="hf-mini">${v.items.map(feedIcon).join('')}</span>${st}<i class="chev"></i></summary>
     <div class="fold-b">
-      <div class="hf-items">${v.items.map(s=>`<label class="hf-i">${feedIcon(s)}<span>${s}${openStop(s) ? ` <small class="muted">(${L('واقف','stopped')})</small>` : ''}</span><input type="number" min="0" step="any" data-hf-sub="${edAttr(s)}" value="${v.val(s)}"><small>${L('كجم','kg')}</small></label>`).join('')}</div>
+      <div class="hf-items">${v.items.map(s=>`<label class="hf-i">${feedIcon(s)}<span>${s}${openStop(s) ? ` <small class="muted">(${L('واقف','stopped')})</small><small class="hf-rec">${L(`المقترح للقطيع: ${fmt(herdDailyNeed()[s]||0,0)} كجم`, `Suggested for herd: ${fmt(herdDailyNeed()[s]||0,0)} kg`)}</small>` : ''}</span><input type="number" min="0" step="any" data-hf-sub="${edAttr(s)}" value="${v.val(s)}"><small>${L('كجم','kg')}</small></label>`).join('')}</div>
       <div class="hf-act"><button class="btn primary small" type="button" data-hf-save>${v.done ? L('تحديث','Update') : '✓ ' + L('اتأكلت','Fed')}</button>
         <button class="btn secondary small" type="button" data-tab="inventory">${L('المخزون','Stock')}</button></div>
     </div></details>`;
