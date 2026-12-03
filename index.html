@@ -6533,6 +6533,7 @@ function renderHerdStudy(){
       ${line(L('مصاريف تانية جاية','Other costs to come'), r.futOther)}
       ${line(L('إجمالي التكلفة','Total cost'), r.cost, 'vx-tot')}
     </tbody></table></div>
+    ${buyTotalForm()}
     <div class="kpi-row k3">
       ${kpi(L('سعر التعادل للكيلو','Break-even price/kg'), fmt(r.be,1)+' '+L('ج','EGP'))}
       ${kpi(L('المكسب للرأس','Profit per head'), money0(r.profit/r.n))}
@@ -6912,6 +6913,28 @@ function feasPage(){
   return `<div class="seg-sw">${b('feas', L('دراسة الجدوى','Feasibility'))}${b('partner', L('حساب المشاركة','Partnership'))}</div>`
     + (v==='partner' ? renderPartner() : renderPlanVsActual() + renderFeasibility());
 }
+
+// إجمالي تمن شراء الدفعة كلها (نشط + مباع + نافق) — يتوزع بالتساوي على الرؤوس
+function cycleBatch(){ const act = state.animals.filter(isActiveAnimal);
+  const cStart = act.map(a=>a.purchaseDate).filter(Boolean).sort()[0]; if(!cStart) return [];
+  return state.animals.filter(a=> a.purchaseDate && a.purchaseDate >= addDay(cStart, -30)); }
+function buyTotalForm(){ const b = cycleBatch(); if(!b.length) return '';
+  const sum = b.reduce((t,a)=> t + (parseFloat(a.purchasePrice)||0), 0);
+  return `<div class="bt-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:10px 0">
+    <div style="flex:1;min-width:180px"><label>${L(`إجمالي تمن شراء الدفعة كلها (${b.length} رأس)`, `Total purchase of the whole batch (${b.length} head)`)}</label>
+    <input data-bt-total type="number" step="any" min="0" value="${Math.round(sum)}"></div>
+    <button class="btn small" type="button" data-bt-apply>${L('وزّع على الرؤوس بالتساوي','Spread equally')}</button>
+    <small class="muted" style="flex-basis:100%">${L('الفرق بين الرقم ده والمسجل بيتوزع بالتساوي على تمن كل رأس (العايش والمباع والنافق).','The difference is spread equally over each head (active, sold and dead).')}</small></div>`; }
+document.addEventListener('click', async e=>{
+  if(!e.target.closest('[data-bt-apply]')) return;
+  const b = cycleBatch(), inp = document.querySelector('[data-bt-total]'); if(!b.length || !inp) return;
+  const total = Math.round(parseFloat(inp.value)); if(!(total > 0)) return;
+  const sum = b.reduce((t,a)=> t + (parseFloat(a.purchasePrice)||0), 0), diff = total - sum; if(!diff) return;
+  const each = Math.trunc(diff / b.length); let rest = diff - each * b.length;
+  b.forEach((a,i)=>{ const add = each + (i === 0 ? rest : 0); a.purchasePrice = String(Math.round((parseFloat(a.purchasePrice)||0) + add)); });
+  await persist('animals');
+  showToast(L(`اتوزع ${money0(diff)} على ${b.length} رأس (${money0(each)} للرأس)`, `Spread ${money0(diff)} over ${b.length} head`)); render();
+});
 
 loadAll();
 </script>
