@@ -1233,7 +1233,7 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 #loadStatus{display:none !important}
 .mini-asof{font-size:11px;margin:-6px 4px 10px}
 .hf-rec{display:block;font-size:11px;color:var(--accent,#2e7d32);font-weight:600;margin-top:1px}
-.mini-3>:first-child{grid-column:1/-1}
+.mini-3>*{grid-column:1/-1}.mini-3 .kpi-v{white-space:nowrap}
 .db-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;padding:8px;border:1px solid var(--line,#8884);border-radius:10px}
 .db-row b,.db-row small{grid-column:1/-1}.db-row input{min-width:0;width:100%}
 .cut-btn{margin:4px 0 8px}.cut-on{margin:8px 0}.cost2 h4{margin:6px 0}
@@ -7043,31 +7043,31 @@ function eatenUpTo(r, d){
   return Object.assign(k, {gain, concKg:conc, allKg:all, feedCost, otherCost:other, fcr: gain>0 && conc>0 ? conc/gain : null, fcrAll: gain>0 && all>0 ? all/gain : null, cog: gain>0 ? (feedCost+other)/gain : null,
     perItem: st.filter(r=> r.kg > 0).map(r=>({sub:r.sub, kg:r.kg, fcr: gain>0 ? r.kg/gain : null, cost:r.kg*r.price}))});
 }; }
-// كل مليم اتدفع لحد دلوقتي ÷ وزن القطيع القايم
-function allInCost(){
-  const f = computeFinancials(), w = latestActiveRound().total || 0, stock = stockValueNow(), net = f.totalPurchase + f.totalExpenses - f.totalSales;
-  return {buy:f.totalPurchase, exp:f.totalExpenses, sales:f.totalSales, net, w, stock, perKg: w>0 ? net/w : null, perKgNoStock: w>0 ? (net-stock)/w : null};
+// كل مليم اتدفع في العلف والأدوية والمصاريف (من غير تمن العجول) ÷ الكيلوهات اللي زادت
+function allInCost(gain){
+  const sum = f => state.expenses.filter(f).reduce((t,e)=> t + (parseFloat(e.amount)||0), 0);
+  const feed = sum(e=> e.category==='علف'), other = sum(e=> e.category!=='علف'), stock = stockValueNow();
+  return {feed, other, total:feed+other, stock, perKg: gain>0 ? (feed+other)/gain : null};
 }
 homeMiniKpis = function(){
-  let k = null, a = null; try{ k = herdKpis(); a = allInCost(); }catch(e){}
+  let k = null, a = null; try{ k = herdKpis(); a = allInCost(k ? k.gain : 0); }catch(e){}
   if(!k || !a) return '';
   const cls = v => v===null || !k.sell ? '' : (v < k.sell ? 'good' : 'bad'), egp = L('ج','EGP');
   return `<div class="kpi-row mini-k mini-3" data-tab="cycle" role="button">
-    ${kpi(L('الكيلو القايم بكل مليم','Live kg, every penny'), a.perKg!==null ? fmt(a.perKg,0)+' '+egp : '-', cls(a.perKg))}
-    ${kpi(L('تكلفة الكيلو الزيادة','Cost per kg gain'), k.cog!==null ? fmt(k.cog,0)+' '+egp : '-', cls(k.cog))}
+    ${kpi(L('الكيلو الزيادة بكل مليم اتدفع','Per kg gained, every penny paid'), a.perKg!==null ? fmt(a.perKg,0)+' '+egp : '-', cls(a.perKg))}
+    ${kpi(L('الكيلو الزيادة باللي اتأكل','Per kg gained, feed eaten'), k.cog!==null ? fmt(k.cog,0)+' '+egp : '-', cls(k.cog))}
     ${kpi(L('تحويل العلف المركز','Concentrate conversion'), k.fcr!==null ? fmt(k.fcr,2) : '-', '')}
   </div>${k.asOf ? `<div class="mini-asof muted">${L(`محسوبين على وزنة ${k.asOf}. اضغط للتفاصيل`, `Based on the ${k.asOf} weighing. Tap for details`)}</div>` : ''}`;
 };
 function costCard(){
-  let k, a; try{ k = herdKpis(); a = allInCost(); }catch(e){ return ''; } if(!k || !a.w) return '';
+  let k, a; try{ k = herdKpis(); a = allInCost(k ? k.gain : 0); }catch(e){ return ''; } if(!k || !a.perKg) return '';
   const egp = L('ج','EGP'), row = (l, v, c) => `<tr class="${c||''}"><td>${l}</td><td>${v}</td></tr>`;
-  return `<div class="card hc cost2"><div class="hc-h"><h3>${L('الكيلو واقف عليك بكام','What a kilo costs you')}</h3></div>
+  return `<div class="card hc cost2"><div class="hc-h"><h3>${L('الكيلو اللي زاد كلفك كام','What each kilo gained cost')}</h3></div>
     <div class="home-mid"><div><h4>${L('1) بكل مليم دفعته','1) Every penny paid')}</h4><div class="table-scroll"><table class="v2t"><tbody>
-      ${row(L('شراء العجول كلها','All animals bought'), money0(a.buy))}${row(L('العلف والأدوية والمصاريف كلها','All feed, medicine and expenses'), money0(a.exp))}
-      ${a.sales ? row(L('ناقص اللي بعته','Minus sales'), '-'+money0(a.sales)) : ''}${row(L('وزن القطيع دلوقتي','Herd weight now'), fmt(a.w,0)+' '+L('كجم','kg'))}
-      ${row(L('الكيلو القايم','Per live kg'), fmt(a.perKg,1)+' '+egp, 'vx-tot')}</tbody></table></div>
-      <p class="muted">${L(`ده السعر اللي يرجّعلك كل اللي دفعته لو بعت النهارده. بس فيه علف في المخزن بـ ${money0(a.stock)}، من غيره الكيلو يبقى ${fmt(a.perKgNoStock,1)} ج.`, `The price that returns everything you paid if you sell today. Stock on hand is worth ${money0(a.stock)}; without it: ${fmt(a.perKgNoStock,1)} EGP.`)}</p></div>
-    <div><h4>${L('2) الكيلو اللي زاد بس','2) Only the kilos gained')}</h4><div class="table-scroll"><table class="v2t"><tbody>
+      ${row(L('العلف اللي اتشرى كله','All feed bought'), money0(a.feed))}${row(L('أدوية ومصاريف تانية','Medicine and other expenses'), money0(a.other))}
+      ${row(L('الكيلوهات اللي زادت','Kilos gained'), fmt(k.gain,0)+' '+L('كجم','kg'))}${row(L('الكيلو الزيادة','Per kg gained'), fmt(a.perKg,1)+' '+egp, 'vx-tot')}</tbody></table></div>
+      <p class="muted">${L(`كل اللي دفعته لحد النهارده، ومنه علف لسه في المخزن بـ ${money0(a.stock)}. تمن العجول مش محسوب هنا.`, `Everything paid so far, including ${money0(a.stock)} of feed still in stock. Animal prices are not included.`)}</p></div>
+    <div><h4>${L('2) باللي اتأكل بس','2) Only what was eaten')}</h4><div class="table-scroll"><table class="v2t"><tbody>
       ${k.perItem.map(r=> row(`${r.sub} · ${fmt(r.kg,0)} ${L('كجم','kg')} · ${L('تحويل','FCR')} ${fmt(r.fcr,2)}`, money0(r.cost))).join('')}
       ${row(L('أدوية وإضافات','Medicine and additives'), money0(k.otherCost))}${row(L('الكيلوهات اللي زادت','Kilos gained'), fmt(k.gain,0)+' '+L('كجم','kg'))}
       ${row(L('تكلفة الكيلو الزيادة','Per kg gained'), k.cog!==null ? fmt(k.cog,1)+' '+egp : '-', 'vx-tot')}</tbody></table></div>
