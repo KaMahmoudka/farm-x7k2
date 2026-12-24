@@ -1238,6 +1238,13 @@ button.ah-photo{padding:0;border:0;cursor:zoom-in;font:inherit;color:inherit}
 .db-row b,.db-row small{grid-column:1/-1}.db-row input{min-width:0;width:100%}
 .cut-btn{margin:4px 0 8px}.cut-on{margin:8px 0}.cost2 h4{margin:6px 0}
 
+.todo-top{display:none}.todo{margin-bottom:12px}
+@media (max-width:1100px){.todo-top{display:block}.todo-side{display:none}}
+.td-r{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line,#8883)}.td-r:last-of-type{border-bottom:0}
+.td-b{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.td-b small{display:block;opacity:.7}.td-d{flex:none;width:9px;height:9px;border-radius:50%;background:var(--v2-info)}.td-d.bad{background:var(--barn-red)}.td-d.warn{background:#d9a441}
+.dec-ans{font-size:1.15em;font-weight:700;margin:4px 0}.dec-one{display:flex;gap:10px;align-items:center;margin:10px 0;padding:12px}
+
 </style>
 </head>
 <body>
@@ -5341,12 +5348,12 @@ function renderHome(){
   const profOf = id => { const r = prof.find(x=>x.animal.id===id); return r ? r.profit : null; };
   const pts = herdWeightSeries();
   const plan = planSeries(pts.length ? pts[0].d : null);
-  const alerts = homeAlerts();
   const rows = active.slice().sort((a,b)=>(b.rate??-9)-(a.rate??-9)).map(p=>{ const pr = profOf(p.animal.id); return `<tr class="clickable" data-open-animal="${p.animal.id}">
     <td><b>${edAttr(p.animal.tagNumber)}</b></td><td>${edAttr(p.animal.type||'')}</td><td>${p.lastWeight!==null?fmt(p.lastWeight,0)+' كجم':'-'}</td>
     <td>${p.rate!==null?fmt(p.rate,2):'-'}</td><td>${p.days??'-'}</td><td class="${pr===null?'':(pr>=0?'good':'bad')}">${pr===null?'-':money0(pr)}</td><td>${classBadge(p.classification)}</td></tr>`; }).join('');
   return `<div class="home home-grid"><div class="home-main">
     ${typeof homeFeedCard==='function' ? homeFeedCard('top') : ''}
+    ${todoCard('top')}
     <div class="kpi-row k5">
       ${kpi('الرؤوس', active.length)}
       ${kpi('متوسط الوزن', (()=>{ const hw = computeHerdWeightStats(); return hw.avgActiveWeight!==null ? fmt(hw.avgActiveWeight,1)+' كجم' : '-'; })())}
@@ -5374,10 +5381,7 @@ function renderHome(){
   </div>
   <aside class="home-side">
     ${typeof homeFeedCard==='function' ? homeFeedCard('side') : ''}
-    <details class="fold home-fold" data-home-fold="alerts" ${(uiPrefs.homeOpen||{}).alerts?'open':''}>
-      <summary><span><b>تنبيهات اليوم</b></span><span class="al-count ${alerts.some(a=>a.cls==='bad')?'bad':''}">${alerts.length}</span><i class="chev"></i></summary>
-      <div class="fold-b"><div class="alerts">${alerts.map(a=>`<button type="button" class="al ${a.cls}" ${a.tab?`data-tab="${a.tab}"`:''} ${a.backup?'data-backup':''}><span>${a.icon}</span> ${a.text}</button>`).join('')}</div></div>
-    </details>
+    ${todoCard('side')}
   </aside></div>`;
 }
 
@@ -6585,7 +6589,7 @@ function extraScreens(){
   syncReminders();
   if(activeTab==='feeding'){ const ti = document.getElementById('targetWeightInput'), card = ti && ti.closest('.card'); if(card && !card.querySelector('.nb-card')){ const sg = card.querySelector('.stat-grid'); const box = document.createElement('div'); box.innerHTML = needBuyHtml(); if(box.firstElementChild){ if(sg) sg.after(box.firstElementChild); else card.appendChild(box.firstElementChild); } } }
   { const c1 = document.getElementById('content'); if(c1 && activeTab==='guide' && !c1.querySelector('.rem-card')){ const t = document.createElement('div'); t.innerHTML = remindersCard(); const tip = c1.querySelector('.tip1'); tip ? tip.after(t.firstElementChild) : c1.prepend(t.firstElementChild); } }
-  { const c0 = document.getElementById('content'); if(c0 && activeTab==='performance' && !c0.querySelector('.bench')){ const t = document.createElement('div'); t.innerHTML = benchCard(); const el = t.firstElementChild; if(el){ const tip = c0.querySelector('.tip1'); tip ? tip.after(el) : c0.prepend(el); } } }
+  { const c0 = document.getElementById('content'); if(c0 && activeTab==='performance' && !c0.querySelector('.bench')){ const t = document.createElement('div'); t.innerHTML = benchCard(); const el = t.firstElementChild; if(el){ const tip = (c0.querySelector('.dec-card') || c0.querySelector('.tip1')); tip ? tip.after(el) : c0.prepend(el); } } }
   const c = document.getElementById('content'); if(!c) return;
   if(activeTab==='money' && !c.querySelector('.mo-sp')){
     const now = new Date(), ym = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
@@ -7159,6 +7163,156 @@ async function initV59(){
 }
 { const _la3 = loadAll; loadAll = async function(){ const r = await _la3.apply(this, arguments); try{ await initV59(); }catch(e){ console.error(e); } return r; }; }
 function salesFold(){ return `<details class="fold home-fold" data-home-fold="sales" ${(uiPrefs.homeOpen||{}).sales?'open':''}><summary><span><b>${L('المبيعات','Sales')}</b></span><i class="chev"></i></summary><div class="fold-b">${renderSales()}</div></details>`; }
+// ================= v2i: المدير — قرار كل عجل، المطلوب منك، الحجوزات، دمج الأجهزة =================
+
+// ---------- قرار كل عجل ----------
+// أكل الراس في اليوم بالجنيه (من غير تخفيض المرض المؤقت)
+function headFeedCost(){
+  const n = state.animals.filter(isActiveAnimal).length, today = localToday(); if(!n) return 0;
+  return computeStock().filter(r=> !stoppedOn(r.sub, today)).reduce((t,r)=> t + normalDaily(r.sub) * (r.kgPrice||0), 0) / n;
+}
+function saleNow(){ const m = getLatestMarketPrice(); return m ? parseFloat(m.pricePerKg) || 0 : 0; }
+function saleEid(){ return parseFloat(hsCfg().sell) || saleNow(); }
+// معدل آخر فترتين. الوزنتين القريبين من بعض (أقل من 10 أيام) ما بيتحسبوش فترة، لأن فرق الميزان بيغلب الزيادة
+function animalRates(an){
+  const pts = state.weights.filter(w=> w.animalId===an.id && w.date && parseFloat(w.weight)>0).map(w=>({d:w.date, w:parseFloat(w.weight)}));
+  if(parseFloat(an.purchaseWeight)>0 && an.purchaseDate) pts.push({d:an.purchaseDate, w:parseFloat(an.purchaseWeight)});
+  pts.sort((a,b)=> a.d < b.d ? 1 : -1);
+  const keep = []; pts.forEach(p=>{ if(!keep.length || dBetween(p.d, keep[keep.length-1].d) >= 10) keep.push(p); });
+  const rate = i => keep[i+1] ? (keep[i].w-keep[i+1].w)/dBetween(keep[i+1].d, keep[i].d) : null;
+  const first = keep[keep.length-1];
+  return {last:rate(0), prev:rate(1), all: keep.length>1 ? (keep[0].w-first.w)/dBetween(first.d, keep[0].d) : null, w: keep.length ? keep[0].w : 0, d: keep.length ? keep[0].d : null};
+}
+function sickCount(id){ const from = addDay(localToday(), -60);
+  return state.healthRecords.filter(h=> h.animalId===id && /مرض|علاج|Illness/.test(h.type||'') && (h.date||'') >= from).length; }
+function animalPlans(){
+  const cost = headFeedCost(), price = saleNow(), pe = saleEid(), eid = daysToHijri(12,10), be = price>0 ? cost/price : null;
+  return state.animals.filter(isActiveAnimal).map(a=>{
+    const r = animalRates(a), today = localToday();
+    let v = 'keep';
+    if(r.last===null || be===null) v = 'none';
+    else if(r.last > 1.8) v = 'reweigh';
+    else if(r.last < be*1.1) v = (r.prev!==null && r.prev < be) && r.last < be ? 'sell' : 'check';
+    else if(r.last < 1) v = 'watch';
+    const days = eid && r.d ? dBetween(r.d, eid.date) : 0, fwd = Math.max(0, Math.min(r.last===null?0:r.last, r.all===null?0:r.all));
+    const atEid = r.w + fwd*days, feed = eid ? cost*dBetween(today, eid.date) : 0;
+    return {a, r, v, be, cost, day: r.last===null ? null : r.last*price - cost, atEid, feed, extra: atEid*pe - feed - r.w*price, sick:sickCount(a.id), book:bookings()[a.id]};
+  });
+}
+const PLAN_LAB = {
+  sell:['عالجه أو بيعه','bad','Treat or sell'], check:['اكشف عليه','bad','Examine'], reweigh:['أعد وزنه','warn','Weigh again'],
+  watch:['راقبه','warn','Watch'], none:['اوزنه','warn','Weigh'], keep:['كمّل','good','Keep']};
+const planPill = v => `<span class="pill2 ${PLAN_LAB[v][1]}">${L(PLAN_LAB[v][0], PLAN_LAB[v][2])}</span>`;
+
+// ---------- الحجوزات ----------
+function bookings(){ return state.config.bookings || {}; }
+function openBookModal(id){
+  const a = state.animals.find(x=>x.id===id), b = bookings()[id] || {}; if(!a) return;
+  const box = appModal(`<div class="sc-modal-back" data-bk-x></div><div class="sc-modal" role="dialog" aria-modal="true"><h3>${L('حجز رقم','Booking for')} ${edAttr(a.tagNumber)}</h3>
+    <div class="form-grid"><div><label>${L('اسم الزبون','Buyer')}</label><input type="text" data-bk-n value="${edAttr(b.name||'')}"></div>
+    <div><label>${L('العربون','Deposit')}</label><input type="number" min="0" data-bk-d value="${edAttr(b.deposit||'')}"></div>
+    <div><label>${L('السعر المتفق عليه','Agreed price')}</label><input type="number" min="0" data-bk-p value="${edAttr(b.price||'')}"></div></div>
+    <p class="muted">${L('العربون هنا للتذكير بس، ومش بيتحسب مكسب. لما تسلّم العجل سجّله في المبيعات بالسعر كله.','The deposit is a reminder only and is not counted as income. Record the full price as a sale on delivery.')}</p>
+    <div class="sc-dlg-actions"><button class="btn primary" type="button" data-bk-ok>${L('احفظ','Save')}</button>${b.name?`<button class="btn danger" type="button" data-bk-del>${L('الغي الحجز','Remove')}</button>`:''}<button class="btn secondary" type="button" data-bk-x>${L('إلغاء','Cancel')}</button></div></div>`);
+  const save = async v => { const all = Object.assign({}, bookings()); if(v) all[id] = v; else delete all[id]; state.config.bookings = all; await persist('config'); closeAppModal(); render(); };
+  box.querySelectorAll('[data-bk-x]').forEach(x=> x.addEventListener('click', closeAppModal));
+  const del = box.querySelector('[data-bk-del]'); if(del) del.addEventListener('click', ()=> save(null));
+  box.querySelector('[data-bk-ok]').addEventListener('click', ()=>{ const q = s => box.querySelector(s).value.trim();
+    if(!q('[data-bk-n]')) return showToast(L('اكتب اسم الزبون','Enter the buyer')); save({name:q('[data-bk-n]'), deposit:q('[data-bk-d]'), price:q('[data-bk-p]'), date:localToday()}); });
+}
+
+// ---------- كارت "أبيع ولا أستنى" في قرار البيع ----------
+function decisionCard(){
+  const ps = animalPlans(); if(!ps.length || !saleNow()) return '';
+  const ord = ['sell','check','reweigh','none','watch','keep'], sum = f => ps.reduce((t,p)=>t+f(p),0);
+  const now = sum(p=>p.r.w)*saleNow(), feed = sum(p=>p.feed), wE = sum(p=>p.atEid), floor = wE ? (now+feed)/wE : 0, extra = sum(p=>p.extra), be = ps[0].be;
+  const n = ps.filter(p=>p.book).length, dep = sum(p=> p.book ? parseFloat(p.book.deposit)||0 : 0);
+  const rows = ps.slice().sort((x,y)=> ord.indexOf(x.v)-ord.indexOf(y.v) || (x.r.last??9)-(y.r.last??9)).map(p=>`<tr class="clickable" data-open-animal="${p.a.id}">
+    <td><b>${edAttr(p.a.tagNumber)}</b>${p.sick>1?`<br><small class="bad">${L('مرض','Sick')} ×${p.sick}</small>`:''}</td><td>${planPill(p.v)}</td><td>${p.r.last===null?'-':fmt(p.r.last,2)}</td>
+    <td class="${p.day===null?'':p.day>=0?'good':'bad'}">${p.day===null?'-':moneyShort(p.day)}</td><td class="${p.extra>=0?'good':'bad'}">${moneyShort(p.extra)}</td>
+    <td><button class="btn secondary small" type="button" data-book="${p.a.id}">${p.book?edAttr(p.book.name):L('احجز','Book')}</button></td></tr>`).join('');
+  return `<div class="card dec-card"><h2>${L('أبيع ولا أستنى العيد؟','Sell now or wait for Eid?')}</h2>
+    <p class="dec-ans ${extra>=0?'good':'bad'}">${extra>=0 ? L(`استنى: حوالي ${money0(extra)} ج زيادة عن بيع النهارده`, `Wait: about ${money0(extra)} EGP more than selling today`) : L(`بيع دلوقتي: الانتظار بيخسّر حوالي ${money0(-extra)} ج`, `Sell now: waiting loses about ${money0(-extra)} EGP`)}</p>
+    <p class="muted">${L(`الانتظار يكسب طول ما سعر الكيلو في العيد فوق ${fmt(floor,0)} ج. الحساب بالزيادة الأقل لكل عجل، وبعد خصم أكله لحد العيد (${money0(feed)} ج) بنفس العليقة.`, `Waiting pays as long as the Eid price stays above ${fmt(floor,0)} EGP/kg. Uses each animal's lower gain, after ${money0(feed)} EGP of feed at the same ration.`)}</p>
+    <div class="table-scroll"><table class="v2t"><thead><tr><th>${L('العجل','Animal')}</th><th>${L('القرار','Decision')}</th><th>${L('زيادة/يوم','Gain/day')}</th><th>${L('مكسبه في اليوم','Profit/day')}</th><th>${L('لو استنيت','If you wait')}</th><th>${L('الحجز','Booking')}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted">${L(`أكل الراس ${money0(ps[0].cost)} ج في اليوم، يعني لازم يزيد ${fmt(be,2)} كجم عشان يغطي أكله. الزيادة من آخر فترة وزن.`, `Feed is ${money0(ps[0].cost)} EGP a head per day, so an animal must gain ${fmt(be,2)} kg to cover it. Gain is from the last weighing period.`)}${n ? ' '+L(`محجوز ${n} من ${ps.length}، وعربون ${money0(dep)} ج.`, `${n} of ${ps.length} booked, deposits ${money0(dep)} EGP.`) : ''}</p></div>`;
+}
+{ const _rp = renderPerformance; renderPerformance = function(){ let d = ''; try{ d = decisionCard(); }catch(e){ console.error(e); } return d + _rp(); }; }
+{ const _hero = renderAnimalHero; renderAnimalHero = function(id){ let s = '';
+  try{ const p = animalPlans().find(x=>x.a.id===id); if(p && p.r.last!==null) s = `<div class="card dec-one">${planPill(p.v)} <span>${L(`آخر فترة زاد ${fmt(p.r.last,2)} كجم في اليوم، ومكسبه بعد أكله ${moneyShort(p.day)} ج في اليوم.`, `Gained ${fmt(p.r.last,2)} kg/day in the last period; ${moneyShort(p.day)} EGP a day after feed.`)}${p.book?' '+L(`محجوز لـ ${edAttr(p.book.name)}.`,`Booked for ${edAttr(p.book.name)}.`):''}</span></div>`; }catch(e){}
+  return _hero(id) + s; }; }
+
+// ---------- المطلوب منك ----------
+function todoSkips(){ return state.config.todoSkip || {}; }
+function lastWeighDay(){ const ids = new Set(state.animals.filter(isActiveAnimal).map(a=>a.id)); return state.weights.filter(w=> ids.has(w.animalId) && w.date).map(w=>w.date).sort().pop() || null; }
+function todoList(){
+  const today = localToday(), out = [], skip = todoSkips(), add = (id, cls, t, sub, act, snooze) => { if(!(skip[id] && skip[id] > today)) out.push({id, cls, t, sub, act, snooze}); };
+  const tags = l => l.map(p=>edAttr(p.a.tagNumber)).join('، '), ago = d => dBetween(d, today);
+  const plans = animalPlans(), bad = plans.filter(p=> p.v==='sell' || p.v==='check'), re = plans.filter(p=>p.v==='reweigh');
+  const vd = vaxDueCount(); if(vd) add('vax','bad', L('ميعاد تحصين','Vaccination due'), L(`${vd} زيارة مستحقة`,`${vd} due`), 'data-tab="health"');
+  const hd = computeUpcomingHealth(); if(hd) add('health','warn', L('متابعة علاج','Treatment follow-up'), L(`${hd} مستحق`,`${hd} due`), 'data-tab="health"');
+  const buy = nextBuyRows().filter(r=>r.now), low = feedStockSummary().filter(f=> f.days!==null && f.stock>0 && f.days<10 && !isDailyFeed(f.sub) && !stoppedOn(f.sub, today) && !buy.some(b=>b.sub===f.sub));
+  buy.forEach(r=> add('buy-'+r.sub,'bad', L(`اطلب ${r.sub}`,`Order ${r.sub}`), L(`يكفي ${r.days} يوم`,`${r.days} days left`), 'data-tab="inventory"'));
+  low.forEach(f=> add('low-'+f.sub,'bad', L(`${f.sub} بيخلص`,`${f.sub} running out`), L(`يكفي ${fmt(f.days,0)} يوم`,`${fmt(f.days,0)} days left`), 'data-tab="inventory"'));
+  const p = planOn(today); if(p){ const left = dBetween(today, planEnd(p)); if(left < 7) add('plan','warn', L('العليقة بتخلص','Ration ending'), left ? L(`بعد ${left} يوم`,`in ${left} days`) : L('النهارده','today'), 'data-tab="inventory"'); }
+  if(bad.length) add('weak','bad', L(`اكشف على ${tags(bad)}`,`Examine ${tags(bad)}`), L('يا دوب مغطي أكله أو أقل','Barely covers its feed, or less'), `data-open-animal="${bad[0].a.id}"`, 7);
+  if(re.length) add('rew','warn', L(`أعد وزن ${tags(re)}`,`Weigh ${tags(re)} again`), L('زيادته عالية بشكل مش طبيعي','Gain is unusually high'), 'data-tab="session"', 14);
+  const lw = lastWeighDay(); if(!lw || ago(lw) >= 14) add('weigh','warn', L('وزنة القطيع','Weigh the herd'), lw ? L(`آخر وزنة من ${ago(lw)} يوم`,`Last one ${ago(lw)} days ago`) : L('لسه مفيش وزنات','None yet'), 'data-tab="session"');
+  Object.keys(dailyFeeds()).filter(s=> isDailyFeed(s) && !stoppedOn(s, today)).forEach(s=>{ const l = state.expenses.filter(e=> e.category==='علف' && subOf(e)===s && e.date).map(e=>e.date).sort().pop();
+    if(!l || ago(l) > 7) add('daily-'+s,'warn', L(`سجّل شراء ${s}`,`Log ${s} bought`), l ? L(`آخر مرة ${l}`,`Last on ${l}`) : '', 'data-goto-buy', 7); });
+  const main = computeStock().filter(r=> r.left>0 && !isDailyFeed(r.sub) && !stoppedOn(r.sub, today)).sort((a,b)=> b.left*(b.kgPrice||0)-a.left*(a.kgPrice||0))[0];
+  if(main){ const fx = ((state.config.stockFix||{})[main.sub]||{}).date; if(!fx || ago(fx) >= 7) add('count','info', L(`عدّ ${main.sub}`,`Count the ${main.sub}`), L(`المفروض باقي ${fmt(main.left,0)} كجم`,`Should be ${fmt(main.left,0)} kg`), 'data-tab="inventory"', 7); }
+  const mp = getLatestMarketPrice(); if(!mp || ago(mp.date) >= 7) add('price','info', L('حدّث سعر الكيلو','Update the market price'), mp ? L(`آخر سعر من ${ago(mp.date)} يوم`,`Last updated ${ago(mp.date)} days ago`) : '', 'data-goto-price', 7);
+  const eid = daysToHijri(12,10), free = plans.filter(x=>!x.book).length;
+  if(eid && eid.days <= 97 && free) add('book','info', L('احجز زباين العيد','Book Eid buyers'), L(`${free} راس لسه من غير حجز`,`${free} not booked`), 'data-tab="performance"', 7);
+  const lb = state.meta && state.meta.lastBackupAt; if(!lb || daysBetween(lb, new Date().toISOString()) >= 7) add('backup','info', L('خد نسخة احتياطية','Take a backup'), lb ? L(`آخر نسخة من ${daysBetween(lb, new Date().toISOString())} يوم`,`Last one ${daysBetween(lb, new Date().toISOString())} days ago`) : '', 'data-backup');
+  const rk = {bad:0, warn:1, info:2}; return out.sort((a,b)=> rk[a.cls]-rk[b.cls]);
+}
+function todoCard(where){
+  let l = []; try{ l = todoList(); }catch(e){ console.error(e); }
+  const o = (uiPrefs.homeOpen||{}).todo, all = !!uiPrefs.todoAll, show = all ? l : l.slice(0,4);
+  return `<details class="fold home-fold todo todo-${where}" data-home-fold="todo" ${o===false?'':'open'}><summary><span><b>${L('المطلوب منك','To do')}</b></span><span class="al-count ${l.some(x=>x.cls==='bad')?'bad':''}">${l.length}</span><i class="chev"></i></summary>
+    <div class="fold-b">${l.length ? show.map(x=>`<div class="td-r"><button type="button" class="td-b" ${x.act}><i class="td-d ${x.cls}"></i><span><b>${x.t}</b>${x.sub?`<small>${x.sub}</small>`:''}</span></button>${x.snooze?`<button type="button" class="btn secondary small" data-td-done="${edAttr(x.id)}" data-td-days="${x.snooze}">${L('تم','Done')}</button>`:''}</div>`).join('') + (l.length>4 ? `<button type="button" class="btn secondary small" data-td-all>${all ? L('أقل','Less') : L(`كمان ${l.length-4}`,`${l.length-4} more`)}</button>` : '') : `<p class="muted">${L('مفيش حاجة مطلوبة النهارده ✓','Nothing to do today ✓')}</p>`}</div></details>`;
+}
+document.addEventListener('click', async e=>{
+  const t = e.target.closest && e.target.closest('[data-td-done],[data-td-all],[data-book],[data-goto-buy],[data-goto-price]'); if(!t) return;
+  e.preventDefault(); e.stopPropagation();
+  if(t.matches('[data-book]')) return openBookModal(t.dataset.book);
+  if(t.matches('[data-td-all]')){ uiPrefs.todoAll = !uiPrefs.todoAll; return render(); }
+  if(t.matches('[data-td-done]')){ state.config.todoSkip = Object.assign({}, todoSkips(), {[t.dataset.tdDone]: addDay(localToday(), parseInt(t.dataset.tdDays)||7)}); await persist('config'); return render(); }
+  if(t.matches('[data-goto-buy]')){ uiPrefs.homeOpen = Object.assign({}, uiPrefs.homeOpen, {feed:true}); render(); }
+  const el = [...document.querySelectorAll(t.matches('[data-goto-buy]') ? '[data-db-kg]' : '.home-bottom input')].find(x=>x.offsetParent);
+  if(el){ el.scrollIntoView({block:'center'}); el.focus(); }
+}, true);
+
+// تنبيه الموبايل: ميعاد الوزنة الجاية
+{ const _rl = reminderList; reminderList = function(){ const l = _rl(), w = lastWeighDay(), t = localToday(); if(!w) return l; const d = addDay(w, 14);
+  return [...l, {d: d < t ? t : d, t: L('ميعاد وزنة القطيع','Time to weigh the herd'), b: L('اوزن قبل الأكل، في نفس الوقت كل مرة.','Weigh before feeding, at the same time of day.')}].sort((a,b)=> a.d < b.d ? -1 : 1); }; }
+
+// ---------- دمج الأجهزة: البيع والنفوق، سجل الأكل، والإعدادات ----------
+const CFG_BY_ID = ['feedPlans','feedCuts'], CFG_BY_KEY = ['feedLog','bookings','dailyFeeds','todoSkip'];
+{ const _mi = mergeImport; mergeImport = async function(data){
+  const d = Object.assign({}, data), active = s => s === 'نشط';
+  // نفس العجل ونفس اليوم متسجل على الجهازين: وزنة واحدة تكفي
+  const seen = new Set(state.weights.map(w=> w.animalId+'|'+w.date)); if(Array.isArray(data.weights)) d.weights = data.weights.filter(w=> !w || state.weights.some(x=>x.id===w.id) || !seen.has(w.animalId+'|'+w.date));
+  const sold = new Set(state.sales.map(s=>s.animalId)); if(Array.isArray(data.sales)) d.sales = data.sales.filter(s=> !s || state.sales.some(x=>x.id===s.id) || !sold.has(s.animalId));
+  let st = 0; (data.animals||[]).forEach(x=>{ const m = x && state.animals.find(a=>a.id===x.id); if(m && active(m.status) && x.status && !active(x.status)){ m.status = x.status; st++; } });
+  if(st) await persist('animals');
+  const c = data.config, mine = state.config; let cf = 0;
+  if(c && typeof c === 'object'){
+    CFG_BY_ID.forEach(k=>{ if(!Array.isArray(c[k])) return; const have = new Set((mine[k]||[]).map(x=>x.id)), fresh = c[k].filter(x=> x && !have.has(x.id)); if(fresh.length){ mine[k] = [...(mine[k]||[]), ...fresh]; cf += fresh.length; } });
+    CFG_BY_KEY.forEach(k=>{ if(!c[k] || typeof c[k] !== 'object') return; const cur = mine[k] || {}, add = Object.keys(c[k]).filter(x=> cur[x] === undefined); if(add.length){ mine[k] = Object.assign({}, c[k], cur); cf += add.length; } });
+    if(c.stockFix) Object.keys(c.stockFix).forEach(s=>{ const a = (mine.stockFix||{})[s], b = c.stockFix[s]; if(b && (!a || (b.date||'') > (a.date||''))){ mine.stockFix = Object.assign({}, mine.stockFix, {[s]:b}); cf++; } });
+  }
+  if(cf) await persist('config');
+  await _mi(d);
+  if(st || cf) showToast(L('اتدمجت الأوزان والمشتريات وسجل الأكل والبيع','Merged weights, purchases, feed log and sales'));
+}; }
+
+// متابعة العلاج: برنامج التحصينات له متابعته، والميعاد اللي اتعمل بعده سجل من نفس النوع يبقى خلص
+computeUpcomingHealth = function(){ const today = localToday(), act = new Set(state.animals.filter(isActiveAnimal).map(a=>a.id));
+  return state.healthRecords.filter(h=> h.nextDueDate && !/برنامج/.test(h.type||'') && dBetween(today, h.nextDueDate) <= 7 && (!h.animalId || act.has(h.animalId))
+    && !state.healthRecords.some(x=> x !== h && x.animalId===h.animalId && x.type===h.type && (x.date||'') > (h.date||'') && (x.date||'') >= h.nextDueDate)).length; };
 
 loadAll();
 </script>
